@@ -300,7 +300,8 @@ void loadLaps() {
         // A line cut short by a power loss does not read as three fields and a ';'.
         char end = 0;
         if (sscanf(l.c_str(), "%c,%d,%lu%c", &kind, &ch, &ms, &end) == 4 && end == ';' && ch >= 0 &&
-            (kind == battery::kStart || kind == battery::kLap || kind == battery::kChange))
+            (kind == battery::kStart || kind == battery::kLap || kind == battery::kChange ||
+             kind == battery::kMerged))
             laps.add({(uint32_t)ms, (uint8_t)kind, (uint8_t)ch});
     }
     if (f) f.close();
@@ -351,6 +352,39 @@ void readTelemetry() {
             newBattery(osdChannel);
         }
     }
+}
+
+// The channel's latest lap, for the radio. After a deleted lap with the average
+// too ("A23.15"): the radio has added up the old times.
+void postLap(int ch) {
+    auto all = laps.currentLaps(ch);
+    char t[kMaxText + 1];
+    if (all.empty()) {
+        snprintf(t, sizeof t, "%s L1 GO", battery::kNames[ch]);
+    } else {
+        char lap[12], best[12], avg[14] = "";
+        uint64_t sum = 0;
+        for (uint32_t ms : all) sum += ms;
+        battery::formatMs(all.back(), lap, sizeof lap);
+        battery::formatMs(laps.batteries(ch).back().one, best, sizeof best);
+        if (laps.edited(ch)) {
+            strcpy(avg, " A");
+            battery::formatMs((uint32_t)(sum / all.size()), avg + 2, sizeof avg - 2);
+        }
+        snprintf(t, sizeof t, "%s L%u %s B%s%s", battery::kNames[ch], (unsigned)all.size(), lap, best, avg);
+    }
+    post(t);
+}
+
+// Writes the whole list again, beside the old file: a power cut loses nothing.
+bool saveAll() {
+    const char* part = "/laps.new";
+    File f = LittleFS.open(part, "w");
+    if (!f) return false;
+    bool ok = true;
+    for (const battery::Event& e : laps.events) ok = ok && f.printf("%c,%d,%lu;\n", e.kind, e.ch, (unsigned long)e.ms) > 0;
+    f.close();
+    return ok && LittleFS.rename(part, kFile);
 }
 
 // ---- gate sensitivity --------------------------------------------------------------------
@@ -428,19 +462,11 @@ void onGateLine(const char* line) {
         newBattery(e.ch);
         return;
     }
-    keep(e);   // with a full memory the lap still goes to the radio, uncounted
-    if (e.ch != osdChannel) return;
-    char t[kMaxText + 1];
-    if (e.kind == battery::kStart) {
-        snprintf(t, sizeof t, "%s L1 GO", battery::kNames[e.ch]);
-    } else {
-        battery::Best b = laps.batteries(e.ch).back();
-        char lap[12], best[12];
-        battery::formatMs(e.ms, lap, sizeof lap);
-        battery::formatMs(b.one ? b.one : e.ms, best, sizeof best);
-        snprintf(t, sizeof t, "%s L%d %s B%s", battery::kNames[e.ch], b.laps, lap, best);
+    if (!keep(e)) {   // memory full: the lap still goes to the radio, as ESP RSSI counted it
+        if (e.ch == osdChannel) post(line);
+        return;
     }
-    post(t);
+    if (e.ch == osdChannel) postLap(e.ch);
 }
 
 void readLines() {
@@ -590,6 +616,23 @@ void webBattery() {
     web.send(200, "text/plain", "ok");
 }
 
+// Deletes a lap of the current battery: c channel, n its number, ms its time.
+int deleteLap(int c, int n, uint32_t ms) {   // an HTTP status
+    size_t at = 0;
+    if (c < 0 || !laps.remove(c, n, ms, &at)) return 409;
+    if (!saveAll()) {
+        laps.events[at].kind = battery::kLap;
+        return 500;
+    }
+    if (c == osdChannel) postLap(c);
+    return 200;
+}
+
+void webDelete() {
+    int code = deleteLap(channelArg(), web.arg("n").toInt(), strtoul(web.arg("ms").c_str(), nullptr, 10));
+    web.send(code, "text/plain", code == 200 ? "ok" : code == 409 ? "Lista czasów się zmieniła. Spróbuj jeszcze raz." : "Nie udało się zapisać");
+}
+
 void clearLaps() {
     laps.events.clear();
     LittleFS.remove(kFile);
@@ -605,14 +648,21 @@ void webCsv() {
     web.setContentLength(CONTENT_LENGTH_UNKNOWN);
     web.send(200, "text/csv; charset=utf-8", "kanal;bateria;okrazenie;czas_s\r\n");
     int bat[battery::kCh], lap[battery::kCh] = {};
+    uint32_t carry[battery::kCh] = {};   // deleted laps: their time goes to the next one
     for (int& b : bat) b = 1;
     String part;
     for (const battery::Event& e : laps.events) {
         if (e.kind == battery::kChange) ++bat[e.ch], lap[e.ch] = 0;
+        if (e.kind == battery::kMerged) {
+            carry[e.ch] += e.ms;
+            continue;
+        }
+        uint32_t ms = e.ms + carry[e.ch];
+        carry[e.ch] = 0;
         if (e.kind != battery::kLap) continue;
         char l[48];   // decimal comma: opens as numbers in a Polish Excel
         snprintf(l, sizeof l, "%s;%d;%d;%lu,%02lu\r\n", battery::kNames[e.ch], bat[e.ch], ++lap[e.ch],
-                 (unsigned long)(e.ms / 1000), (unsigned long)(e.ms % 1000 / 10));
+                 (unsigned long)(ms / 1000), (unsigned long)(ms % 1000 / 10));
         part += l;
         if (part.length() > 1000) web.sendContent(part), part = "";
     }
@@ -677,11 +727,24 @@ void command(String l) {
             return;
         }
     }
+    if (l.startsWith("laps ") || l.startsWith("delete ")) {   // laps R1 | delete R1 2
+        char name[4] = "";
+        int n = 0;
+        sscanf(l.c_str() + l.indexOf(' ') + 1, "%3s %d", name, &n);
+        int ch = battery::channelOf(name);
+        if (ch >= 0) {
+            auto all = laps.currentLaps(ch);
+            if (l[0] == 'd') Serial.println(n > 0 && n <= (int)all.size() && deleteLap(ch, n, all[n - 1]) == 200 ? "deleted" : "NOT DELETED");
+            for (uint32_t ms : laps.currentLaps(ch)) Serial.printf("%lu ", (unsigned long)ms);
+            Serial.println("ms");
+            return;
+        }
+    }
     if (l == "new") return (void)newBattery(osdChannel);
     if (l == "pins") return showPins();
     if (l == "clear") return clearLaps();
     if (l == "status" || l.isEmpty()) return status();
-    Serial.println("status | send TEXT | line TEXT | gate R1 DB MINLAP | radio NAME | pins | new | clear");
+    Serial.println("status | send TEXT | line TEXT | gate R1 DB MINLAP | radio NAME | laps R1 | delete R1 N | pins | new | clear");
 }
 
 }  // namespace
@@ -715,6 +778,7 @@ void setup() {
     web.on("/cal", HTTP_POST, webCal);
     web.on("/measure", HTTP_POST, webMeasure);
     web.on("/battery", HTTP_POST, webBattery);
+    web.on("/delete", HTTP_POST, webDelete);
     web.on("/clear", HTTP_POST, webClear);
     web.on("/laps.csv", HTTP_GET, webCsv);
     web.onNotFound([] { web.send(404, "text/plain", "404"); });

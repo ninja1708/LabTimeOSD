@@ -18,7 +18,7 @@
 -- The receiving and OSD code is the widget's. These radios have no "table"
 -- library in Lua.
 local OSD = 1
-local VERSION = "v1"
+local VERSION = "v2"
 
 local function readByte(n)
   local x = getValue("trn" .. n) / 2
@@ -146,6 +146,8 @@ local function textToOsd(w, t)
   if ch then
     local st = w.stats[ch]
     local last, best = string.match(rest, "^(%S+) B(%S+)$")
+    local avg          -- sent after a lap was deleted on the gate's page
+    if not last then last, best, avg = string.match(rest, "^(%S+) B(%S+) A(%S+)$") end
     if rest == "GO" or not st or (lap == "1" and st.lap ~= "1") then   -- a new battery
       st = { n = 0, sum = 0, lap = 0 }
       w.stats[ch] = st
@@ -154,12 +156,12 @@ local function textToOsd(w, t)
       st.n, st.sum, st.lap = st.n + 1, st.sum + seconds(last), lap
     end
     w.channel, w.lap, w.last, w.best = ch, lap, last, best
-    w.avg = last and string.format("%.2f", st.sum / math.max(st.n, 1)) or nil
+    w.avg = avg or last and string.format("%.2f", st.sum / math.max(st.n, 1)) or nil
     if last then
       line = "L" .. lap .. " " .. last .. " B" .. best
       if #line > 16 then line = "L" .. lap .. " " .. last end
       l1, l2 = "L" .. lap .. " " .. last, "BEST " .. best
-      l3 = st.n > 0 and string.format("AVG %.2f", st.sum / st.n) or " "
+      l3 = avg and "AVG " .. avg or st.n > 0 and string.format("AVG %.2f", st.sum / st.n) or " "
       l4 = "LAPS " .. lap
     else
       line = ch .. " " .. rest

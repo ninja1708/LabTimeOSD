@@ -83,9 +83,9 @@ Powrót do oryginału: ExpressLRS Configurator, oficjalne wydanie Backpacka.
 4. Model → **Trainer**: **Master/CRSF**.
 5. Pokaż czasy na ekranie:
    - **kolorowy:** na ekranie głównym przytrzymaj długo i dodaj widżet **TxtTest**, najlepiej na cały ekran.
-     W jego opcjach ustaw **OSD = 1**. Na dole powinno być `OSD v6`.
+     W jego opcjach ustaw **OSD = 1**. Na dole powinno być `OSD v7`.
    - **czarno-biały** (nietestowane na prawdziwej aparaturze): Model → **Display** → Screen 1 = **Script**, wybierz **LapT**. Potem na ekranie głównym
-     otwórz ekran telemetrii (przycisk TELE albo przytrzymaj PAGE). Zobaczysz `LapT v1` i „Czekam na bramke”.
+     otwórz ekran telemetrii (przycisk TELE albo przytrzymaj PAGE). Zobaczysz `LapT v2` i „Czekam na bramke”.
 
 Skrypt LapT działa też w tle, więc nie musisz mieć go otwartego. Pokazuje ostatni czas, najlepszy (Naj),
 średnią (Sr) i na dole stan OSD.
@@ -149,6 +149,11 @@ od **ESP RSSI** (ta płytka tylko odbiera) i zmierz ponownie. Nie odpinaj anten 
 4. Leć. **Pierwszy przelot to start** (na aparaturze `R1 L1 GO`), czasy liczą się od drugiego.
 5. Po locie zobacz na stronie ranking, najlepsze okrążenie oraz 2 i 3 okrążenia pod rząd.
 
+**Fałszywy czas?** Bramka złapała drona, który był tylko obok? Na stronie w „Ta bateria” naciśnij **„Usuń”** przy
+tym okrążeniu. Jego czas doliczy się do następnego, np. 5, **1**, 6 s zmieni się w 5, **7** s. Gdy usuniesz ostatnie,
+jego czas doliczy się do okrążenia, które dopiero przelecisz. Nie da się tego cofnąć. Usuwać można tylko
+w bieżącej baterii.
+
 Na OSD zobaczysz np. (Betaflight 2025.12 i nowszy; starszy pokazuje jedną linię, np. `L3 12.48 B11.92`):
 
 | Linia | Znaczenie |
@@ -172,7 +177,7 @@ Napis pojawia się z opóźnieniem kilku sekund. Nie wpływa to na zmierzony cza
 
 | Objaw | Co zrobić |
 |---|---|
-| Liczy drona, który jest tylko obok | podnieś próg o 2–3 dB |
+| Liczy drona, który jest tylko obok | podnieś próg o 2–3 dB, fałszywy czas usuń na stronie (rozdział 8) |
 | Nie liczy przelotów | obniż próg o 2–3 dB, sprawdź kanał drona |
 | Gubi tylko szybkie okrążenia | zmniejsz „Najkrótsze okrążenie” |
 | Liczy jeden przelot dwa razy | zwiększ „Najkrótsze okrążenie” |

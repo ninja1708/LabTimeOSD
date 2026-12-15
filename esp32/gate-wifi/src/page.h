@@ -47,6 +47,7 @@ static const char kPage[] = R"HTML(<!DOCTYPE html>
  #calBox ol{padding-left:22px}
  #calBox li{margin:12px 0}
  #calMsg{min-height:20px;color:#fc3;margin:8px 0}
+ .del{font-size:15px;padding:6px 12px;min-height:40px;color:#f99}
  #clear{color:#f99}
  select{font-size:18px;padding:10px;min-height:48px;border-radius:8px;border:1px solid #555;background:#222;color:#eee}
 </style></head><body>
@@ -61,6 +62,7 @@ static const char kPage[] = R"HTML(<!DOCTYPE html>
 
 <h2 id="curT">Ta bateria</h2>
 <div class="best" id="cur"></div>
+<p class="m" id="lapMsg" role="status"></p>
 <table id="laps"></table>
 
 <h2>Rekordy pod rząd</h2>
@@ -131,6 +133,7 @@ function table(box, head, body) {
   h.append(...head.map(x => { const t = el("th", x); t.scope = "col"; return t; }));
   box.replaceChildren(h, ...body.map(cells => { const r = document.createElement("tr"); r.append(...cells); return r; }));
 }
+let lapsKey = "";
 let shown = 0;   // the channel on the screen
 function show(s) {
   $("bp").className = s.backpack ? "ok" : "";
@@ -168,7 +171,18 @@ function show(s) {
   rows($("rec"), [
     ["Najlepsze 2 pod rząd", r.two, "bateria " + r.in2],
     ["Najlepsze 3 pod rząd", r.three, "bateria " + r.in3]]);
-  table($("laps"), s.laps.length ? ["Okrążenie", "Czas"] : [], s.laps.map((ms, i) => [el("td", i + 1), el("td", time(ms), ms == c.one ? "fast" : "")]).reverse());
+  const key = s.channel + ":" + c.number + ":" + s.laps;   // drawn again only when changed: a tap on a button is never lost
+  if (key != lapsKey) {
+    if (lapsKey && !lapsKey.startsWith(s.channel + ":" + c.number + ":")) $("lapMsg").textContent = "";
+    lapsKey = key;
+    table($("laps"), s.laps.length ? ["Okrążenie", "Czas", ""] : [], s.laps.map((ms, i) => {
+      const b = el("button", "Usuń", "del"), d = el("td", "");
+      b.setAttribute("aria-label", "Usuń okrążenie " + (i + 1));
+      b.onclick = () => removeLap(s.channel, s.laps, i);
+      d.append(b);
+      return [el("td", i + 1), el("td", time(ms), ms == c.one ? "fast" : ""), d];
+    }).reverse());
+  }
   table($("bats"), ["Nr", "Okr.", "Najlepsze", "2 pod rząd", "3 pod rząd"], s.batteries.map(b => [el("td", b.number), el("td", b.laps),
     el("td", time(b.one), b.one && b.one == r.one ? "fast" : ""), el("td", time(b.two), b.two && b.two == r.two ? "fast" : ""),
     el("td", time(b.three), b.three && b.three == r.three ? "fast" : "")]));
@@ -192,6 +206,18 @@ async function act(url, args) {
     await load();
     return r.ok;
   } catch (e) { $("bp").className = ""; $("bp").textContent = "Brak połączenia z bramką"; }
+}
+// A false pass splits a lap in two: without it, its time belongs to the next lap.
+async function removeLap(ch, laps, i) {
+  const n = i + 1, next = laps[i + 1];
+  if (!confirm("Usunąć okrążenie " + n + " (" + time(laps[i]) + ")? Nie da się tego cofnąć.\n\n" + (next
+    ? "Jego czas doliczy się do okrążenia " + (n + 1) + ": " + time(laps[i]) + " + " + time(next) + " = " + time(laps[i] + next) + ". Będzie ono okrążeniem " + n + "."
+    : "Jego czas doliczy się do następnego okrążenia, które przelecisz."))) return;
+  try {
+    const r = await fetch("/delete", {method: "POST", body: new URLSearchParams({c: ch, n, ms: laps[i]})});
+    $("lapMsg").textContent = r.ok ? "Usunięte okrążenie " + n + (next ? "" : ". Jego czas doliczę do następnego.") : await r.text();
+  } catch (e) { $("lapMsg").textContent = "Brak połączenia z bramką"; }
+  load();
 }
 $("new").onclick = () => act("/battery", {c: shown});
 $("osd").onchange = async () => { const c = $("osd").value; $("osd").blur(); await act("/osd", {c}); };

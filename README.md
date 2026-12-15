@@ -172,7 +172,7 @@ Aparatury z kolorowym ekranem: skopiuj folder `lua/WIDGETS` na kartę SD aparatu
 | OSD | 0 / 1 / 2 | 0: wyłączone; 1: cztery linie w Custom Message 1–4 (Betaflight 2025.12+), a na starszym jedna linia w Craft Name; 2: tylko jedna linia w Craft Name (Betaflight 4.4+) |
 
 **Obsługa widżetu:** najnowsza wiadomość na dole, zielona. Długie ENTER albo dotknięcie ekranu czyści
-listę. Na dole linia `OSD v6:` (czy dron przyjął tekst) i pasek diagnostyczny: liczba odebranych wiadomości, sekundy od ostatniej, liczba ramek
+listę. Na dole linia `OSD v7:` (czy dron przyjął tekst) i pasek diagnostyczny: liczba odebranych wiadomości, sekundy od ostatniej, liczba ramek
 dobrych i błędnych, surowe wartości trn5–15.
 
 ## 5. Ustawienia Betaflight (OSD)
@@ -231,6 +231,9 @@ Dla każdej baterii strona liczy najlepsze okrążenie oraz
 najlepszą sumę 2 i 3 okrążeń **pod rząd**. „Ranking” to 3 najszybsze okrążenia kanału ze wszystkich
 baterii, z najszybszym czasem na górze.
 
+**Usuwanie okrążenia** (bieżąca bateria, przycisk „Usuń”): przelot przestaje się liczyć, a jego czas przechodzi na
+następne okrążenie (5, 1, 6 → 5, 7). Ranking, rekordy, CSV i OSD liczą się od nowa. W pliku zostaje jako `M`.
+
 **Nowa bateria** zaczyna numerację okrążeń od 1. Na kanale OSD wykrywana jest sama: dron znika na ponad 3 s i wraca
 z wyższym napięciem, co najmniej 4,05 V na ogniwo. Wymaga to **ELRS Lua → Backpack → Telemetry = WiFi**
 i włączonej telemetrii w Betaflight; strona pokazuje wtedy napięcie drona. Bez tego, i na
@@ -268,6 +271,7 @@ pozostałych kanałach, naciśnij przycisk „Nowa bateria” po zmianie baterii
 | `R3 READY` | ESP WiFi znalazła backpack, zmiana kanału OSD albo nowa bateria | bramka gotowa na kanale R3 |
 | `R3 L1 GO` | pierwszy przelot na kanale R3 | start pierwszego okrążenia |
 | `R3 L2 23.41 B22.90` | kolejny przelot | kanał R3, ukończone okrążenie nr 2, czas 23,41 s, najlepszy 22,90 s |
+| `R3 L2 7.00 B5.00 A6.00` | po usunięciu okrążenia na stronie | jak wyżej, dodatkowo średnia baterii (`A`); potrzebny widżet v7 albo LapT v2 |
 | `R3 L5 1:42.3 B58.10` | okrążenie ≥ 100 s | czas w formacie min:s |
 
 Numer `L` to liczba ukończonych okrążeń: po `R3 L1 GO` pierwszy wynik to `R3 L1 …`.
@@ -305,6 +309,7 @@ pio device monitor -b 115200 --port COMy
 | `send TEKST` | wysyła dowolny tekst do backpacka |
 | `line R3 L2 23.41 B22.90` | udaje linię z ESP RSSI (wynik się zapisuje) |
 | `gate R1 33.5 5` | zapisuje próg (dB) i najkrótsze okrążenie (s) kanału, jak strona |
+| `laps R1`, `delete R1 2` | czasy bieżącej baterii (ms), usunięcie okrążenia |
 | `pins` | sprawdza przewody: przy dobrym połączeniu D4 = 1 i D5 = 1, reszta 0 |
 | `radio NAZWA` | sieć backpacka, do którego bramka może wejść; bez nazwy: żadna |
 | `new` / `clear` | nowa bateria / usunięcie wszystkich czasów |

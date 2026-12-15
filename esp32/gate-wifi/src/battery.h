@@ -2,7 +2,9 @@
 // No Arduino in here, so it can be tested on a PC.
 //
 // Everything is one list of events in the order they happened: a start (the
-// first pass, its time is no lap), a lap, or a battery change. The same list
+// first pass, its time is no lap), a lap, or a battery change. A lap deleted on
+// the page stays in the list as kMerged: its pass did not count, so its time
+// belongs to the next lap of the channel (5, 1, 6 becomes 5, 7). The same list
 // is the file in flash; reading it back rebuilds the state.
 #pragma once
 #include <stdint.h>
@@ -17,7 +19,7 @@ namespace battery {
 constexpr int kCh = 4;
 constexpr const char* kNames[kCh] = {"R1", "R3", "R6", "R7"};
 
-enum Kind : uint8_t { kStart = 'G', kLap = 'L', kChange = 'N' };
+enum Kind : uint8_t { kStart = 'G', kLap = 'L', kChange = 'N', kMerged = 'M' };
 struct Event {
     uint32_t ms;   // lap time
     uint8_t kind;
@@ -72,6 +74,47 @@ public:
         return true;
     }
 
+    // Calls f(event, index) for the channel's events, oldest first, with the
+    // deleted laps left out and their times added to the laps after them.
+    template <class F>
+    void each(int ch, F f) const {
+        uint32_t carry = 0;
+        for (size_t i = 0; i < events.size(); ++i) {
+            Event e = events[i];
+            if (e.ch != ch) continue;
+            if (e.kind == kMerged) {
+                carry += e.ms;
+                continue;
+            }
+            if (e.kind == kLap) e.ms += carry;
+            carry = 0;
+            f(e, i);
+        }
+    }
+
+    // Deletes lap n (1 = the first) of the channel's current battery. ms is the
+    // time the caller saw: false if the list has changed since. *at: its event.
+    bool remove(int ch, int n, uint32_t ms, size_t* at) {
+        int lap = 0;
+        bool found = false;
+        each(ch, [&](const Event& e, size_t i) {
+            if (e.kind == kChange) lap = 0, found = false;
+            if (e.kind == kLap && ++lap == n) found = e.ms == ms, *at = i;
+        });
+        if (found) events[*at].kind = kMerged;
+        return found;
+    }
+
+    // Laps were deleted in the channel's current battery.
+    bool edited(int ch) const {
+        for (size_t i = events.size(); i-- > 0;) {
+            if (events[i].ch != ch) continue;
+            if (events[i].kind == kMerged) return true;
+            if (events[i].kind == kChange) return false;
+        }
+        return false;
+    }
+
     // A battery change with no pass after it yet: the next time from the gate
     // includes the change and is the start, not a lap.
     bool awaitingStart(int ch) const {
@@ -99,8 +142,7 @@ public:
         std::vector<Best> out(1);
         out[0].number = 1;
         uint32_t last = 0, before = 0;   // the two laps ahead of this one, 0 after a start
-        for (const Event& e : events) {
-            if (e.ch != ch) continue;
+        each(ch, [&](const Event& e, size_t) {
             if (e.kind == kChange) {
                 Best b;
                 b.number = out.back().number + 1;
@@ -108,7 +150,7 @@ public:
             }
             if (e.kind != kLap) {
                 last = before = 0;
-                continue;
+                return;
             }
             Best& b = out.back();
             int n = ++b.laps;
@@ -117,7 +159,7 @@ public:
             if (before && (!b.three || before + last + e.ms < b.three)) b.three = before + last + e.ms, b.first3 = n - 2;
             before = last;
             last = e.ms;
-        }
+        });
         return out;
     }
 
@@ -126,28 +168,26 @@ public:
     std::vector<Ranked> ranking(int ch, size_t n) const {
         std::vector<Ranked> out;
         int bat = 1, lap = 0;
-        for (const Event& e : events) {
-            if (e.ch != ch) continue;
+        each(ch, [&](const Event& e, size_t) {
             if (e.kind == kChange) ++bat, lap = 0;
-            if (e.kind != kLap) continue;
+            if (e.kind != kLap) return;
             ++lap;
             size_t at = out.size();
             while (at > 0 && e.ms < out[at - 1].ms) --at;
-            if (at >= n) continue;
+            if (at >= n) return;
             out.insert(out.begin() + at, Ranked{e.ms, bat, lap});
             if (out.size() > n) out.pop_back();
-        }
+        });
         return out;
     }
 
     // The laps of the current battery, oldest first.
     std::vector<uint32_t> currentLaps(int ch) const {
         std::vector<uint32_t> out;
-        for (const Event& e : events) {
-            if (e.ch != ch) continue;
+        each(ch, [&](const Event& e, size_t) {
             if (e.kind == kChange) out.clear();
             if (e.kind == kLap) out.push_back(e.ms);
-        }
+        });
         return out;
     }
 };

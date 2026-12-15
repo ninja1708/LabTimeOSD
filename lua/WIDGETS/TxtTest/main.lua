@@ -25,7 +25,7 @@
 --   ch5 0x5A | ch6 message id | ch7 part<<4 | count | ch8-14 text | ch15 XOR ch5-14
 
 local name = "TxtTest"
-local VERSION = "v6"   -- shown on the OSD line: which script the radio runs
+local VERSION = "v7"   -- shown on the OSD line: which script the radio runs
 local options = {
   { "OSD", VALUE, 1, 0, 2 },
 }
@@ -162,6 +162,8 @@ local function textToOsd(w, t)
   if ch then
     local st = w.stats[ch]
     local last, best = string.match(rest, "^(%S+) B(%S+)$")
+    local avg          -- sent after a lap was deleted on the gate's page
+    if not last then last, best, avg = string.match(rest, "^(%S+) B(%S+) A(%S+)$") end
     if rest == "GO" or not st or (lap == "1" and st.lap ~= "1") then   -- a new battery
       st = { n = 0, sum = 0, lap = 0 }
       w.stats[ch] = st
@@ -173,7 +175,7 @@ local function textToOsd(w, t)
       line = "L" .. lap .. " " .. last .. " B" .. best
       if #line > 16 then line = "L" .. lap .. " " .. last end
       l1, l2 = "L" .. lap .. " " .. last, "BEST " .. best
-      l3 = st.n > 0 and string.format("AVG %.2f", st.sum / st.n) or " "
+      l3 = avg and "AVG " .. avg or st.n > 0 and string.format("AVG %.2f", st.sum / st.n) or " "
       l4 = "LAPS " .. lap
     else
       line = ch .. " " .. rest
