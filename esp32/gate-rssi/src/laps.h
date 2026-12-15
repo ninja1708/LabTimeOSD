@@ -15,6 +15,9 @@ struct Pass {
 };
 constexpr int kTooSoon = 1, kTooLong = 2;
 
+// A pass: the level reaches enterDb, and ends when it is back at exitDb. Both
+// are fixed levels, not relative to the floor: on a small indoor track the quad
+// is always near, and reflections make the floor jump. The floor is only shown.
 class PassDetector {
 public:
     void configure(float enterDb, float exitDb, float minLapS);
@@ -30,7 +33,7 @@ public:
     float exitDb() const { return exit_; }
 
 private:
-    float enter_ = 10, exit_ = 5, minLap_ = 3;
+    float enter_ = 30, exit_ = 25, minLap_ = 3;
     float smoothS_ = 0.02f, maxPassS_ = 2.5f, plateauDb_ = 2;
     bool init_ = false, inPass_ = false, haveLap_ = false;
     float v_ = 0, floor_ = 0, peak_ = 0;

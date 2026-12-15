@@ -17,7 +17,7 @@ size_t lineLen = 0;
 bool lineOverflow = false;
 uint32_t dropCount = 0;
 // Nothing goes out until the host has sent a byte: output nobody reads would
-// only fill the driver's buffer. The Flask server and mp.py send a command
+// only fill the driver's buffer. mp.py sends a command
 // first.
 bool hostSpoke = false;
 }  // namespace

@@ -1,21 +1,33 @@
--- TxtTest: EdgeTX widget. Shows the text typed on a web page (LabTimeOSD/flask
--- through the backpack's Wi-Fi, or the esp32/gate-wifi board), which
--- arrives through the radio's ELRS backpack as a head-tracking packet and
--- reaches EdgeTX as trainer inputs trn5..trn15.
+-- TxtTest: EdgeTX widget. Shows the lap results of the gate (esp32/gate-wifi).
+-- They arrive through the radio's ELRS backpack as a head-tracking packet and
+-- reach EdgeTX as trainer inputs trn5..trn15.
 -- SD card: /WIDGETS/TxtTest/main.lua
 --
 -- Radio set-up:
 --   ELRS Lua -> Backpack: HT Enable = On, HT Start Channel = EdgeTX
 --   Model -> Trainer: Master/CRSF
--- Option SendOSD = 1: the text (first 16 characters) also goes to the
--- Betaflight OSD Craft Name (MSP_SET_NAME over ELRS).
+--   ELRS Lua -> Telem Ratio: anything but Off (for the OSD)
+--
+-- Option OSD: the text also goes to the Betaflight OSD, as MSP2_SET_TEXT over
+-- ELRS. It is never saved in the flight controller's EEPROM.
+--   0  off
+--   1  four lines in Custom Message 1-4 (Betaflight 2025.12 and later):
+--      L3 12.48 | BEST 11.92 | AVG 12.30 | LAPS 3
+--      An older Betaflight refuses them; then one line goes to Craft Name.
+--   2  only the one line in Craft Name (Betaflight 4.4 and later)
+-- ELRS carries these texts slowly: 5 bytes for each telemetry packet that
+-- comes back. So only changed texts go out, in as few bytes as possible, and
+-- a missing answer is given time. Telem Ratio 1:2 to 1:8 makes it quick.
+-- The channel is picked on the gate's page: only that one's laps arrive here.
+-- Do not run the Betaflight or ELRS Lua tool at the same time.
 --
 -- Frame (one byte per channel, r = 8 b + 4):
 --   ch5 0x5A | ch6 message id | ch7 part<<4 | count | ch8-14 text | ch15 XOR ch5-14
 
 local name = "TxtTest"
+local VERSION = "v6"   -- shown on the OSD line: which script the radio runs
 local options = {
-  { "SendOSD", BOOL, 0 },
+  { "OSD", VALUE, 1, 0, 2 },
 }
 
 local WHITE = lcd.RGB(255, 255, 255)
@@ -32,24 +44,148 @@ local function readByte(n)
   return b
 end
 
-local function queueSetName(w, text)
-  local data = { #text, 11 }
-  for i = 1, #text do data[#data + 1] = string.byte(text, i) end
-  local crc = 0
-  for i = 1, #data do crc = bit32.bxor(crc, data[i]) end
-  data[#data + 1] = crc
+-- ---- OSD: MSP2_SET_TEXT in CRSF frames ------------------------------------------
+-- One text at a time: its frames go out, then the flight controller's answer
+-- is awaited. No answer: the text is sent again. A text it refuses is dropped.
+local MSP_WRITE, MSP_RESP = 0x7C, 0x7B
+local RADIO, FC = 0xEA, 0xC8
+local CRAFT_NAME, CUSTOM_MSG = 2, 7     -- MSP2_SET_TEXT types (7..10 = message 1..4)
+
+local function setOsd(w, kind, text)
+  -- The OSD font has symbols in place of the lower-case letters.
+  text = string.upper(string.sub(text, 1, 16))
+  if w.osd[kind] and w.osd[kind].text == text then return end
+  w.osd[kind] = { text = text, dirty = true }
+end
+
+local function startText(w, kind, text)
+  local n = #text
+  local data = { 0, 0x07, 0x30, n + 2, 0, kind, n }
+  for i = 1, n do data[#data + 1] = string.byte(text, i) end
   w.chunks = {}
+  -- Betaflight with Custom Messages takes a text in one frame; an older one
+  -- may need the fixed size of 7 data bytes.
+  local size = kind >= CUSTOM_MSG and #data or 7
   local i = 1
   while i <= #data do
-    local status = 0x20 + w.mspSeq
+    local status = 0x40 + w.mspSeq
     if i == 1 then status = status + 0x10 end
     w.mspSeq = bit32.band(w.mspSeq + 1, 0x0F)
-    local c = { 0xC8, 0xEA, status }
-    for _ = 1, 7 do
+    local c = { FC, RADIO, status }
+    for _ = 1, size do
       c[#c + 1] = data[i] or 0
       i = i + 1
     end
     w.chunks[#w.chunks + 1] = c
+  end
+  w.sending = { kind = kind, text = text }
+end
+
+local function readAnswers(w)
+  for _ = 1, 10 do
+    local command, d = crossfireTelemetryPop()
+    if command == nil then return end
+    if command == MSP_RESP and w.sending and #w.chunks == 0 and d[1] == RADIO and d[2] == FC
+       and d[3] and d[5] == 0x07 and d[6] == 0x30 then
+      local slot = w.osd[w.sending.kind]
+      if slot and slot.text == w.sending.text then slot.dirty = false end
+      if d[3] >= 0x80 then
+        if w.sending.kind >= CUSTOM_MSG then w.noCustom = true end
+        if w.noCustom then
+          w.osdState, w.osdBad = "tylko Craft Name (Betaflight bez Custom Message)", false
+        else
+          w.osdState, w.osdBad = "dron odrzucil tekst", true
+        end
+      else
+        w.osdState, w.osdBad = "OK, dron przyjal " .. w.sending.text, false
+      end
+      w.sending, w.silent = nil, 0
+    end
+  end
+end
+
+local function workOsd(w)
+  if w.options.OSD == 0 then
+    w.osdState, w.osdBad = "wylaczone (opcja OSD = 1 lub 2)", true
+    w.chunks, w.sending = {}, nil
+    return
+  end
+  readAnswers(w)
+  local up = (getRSSI() or 0) > 0
+  if not up then
+    w.osdState, w.osdBad = "brak polaczenia z dronem", true
+    w.chunks, w.sending, w.up = {}, nil, false
+    return
+  end
+  if not w.up then          -- connected (again): the quad may have restarted
+    w.up, w.silent, w.noCustom = true, 0, false
+    w.osdState, w.osdBad = "polaczono", false
+    for _, slot in pairs(w.osd) do slot.dirty = true end
+  end
+  if #w.chunks > 0 then
+    if crossfireTelemetryPush(MSP_WRITE, w.chunks[1]) then
+      table.remove(w.chunks, 1)
+      w.sentAt = getTime()
+    end
+    return
+  end
+  local craftOnly = w.options.OSD == 2 or w.noCustom == true
+  if w.sending then
+    -- 4 s, then longer and longer: a repeat too early only fills the link.
+    if getTime() - w.sentAt < math.min(400 + 300 * w.silent, 1500) then return end
+    w.sending, w.silent = nil, w.silent + 1
+    if w.silent >= 2 then
+      w.osdState, w.osdBad = "brak odpowiedzi x" .. w.silent .. ": ustaw Telem Ratio 1:4", true
+    end
+  end
+  for _, kind in ipairs({ CUSTOM_MSG, CUSTOM_MSG + 1, CUSTOM_MSG + 2, CUSTOM_MSG + 3, CRAFT_NAME }) do
+    local slot = w.osd[kind]
+    if slot and slot.dirty and (kind == CRAFT_NAME) == craftOnly then
+      startText(w, kind, slot.text)
+      return
+    end
+  end
+end
+
+-- "23.41" or "1:42.3" in seconds, nil if it is neither.
+local function seconds(t)
+  local m, s = string.match(t, "^(%d+):(%d+%.?%d*)$")
+  if m then return tonumber(m) * 60 + tonumber(s) end
+  return tonumber(t)
+end
+
+-- A new text from the backpack: what the OSD shows.
+local function textToOsd(w, t)
+  local ch, lap, rest = string.match(t, "^(R%d) L(%d+) (.+)$")
+  local line = t
+  local l1, l2, l3, l4 = t, " ", " ", " "
+  if ch then
+    local st = w.stats[ch]
+    local last, best = string.match(rest, "^(%S+) B(%S+)$")
+    if rest == "GO" or not st or (lap == "1" and st.lap ~= "1") then   -- a new battery
+      st = { n = 0, sum = 0, lap = 0 }
+      w.stats[ch] = st
+    end
+    if last and seconds(last) and st.lap ~= lap then   -- the same lap twice counts once
+      st.n, st.sum, st.lap = st.n + 1, st.sum + seconds(last), lap
+    end
+    if last then
+      line = "L" .. lap .. " " .. last .. " B" .. best
+      if #line > 16 then line = "L" .. lap .. " " .. last end
+      l1, l2 = "L" .. lap .. " " .. last, "BEST " .. best
+      l3 = st.n > 0 and string.format("AVG %.2f", st.sum / st.n) or " "
+      l4 = "LAPS " .. lap
+    else
+      line = ch .. " " .. rest
+      l1 = line
+    end
+  end
+  setOsd(w, CRAFT_NAME, line)
+  if w.options.OSD ~= 2 then
+    setOsd(w, CUSTOM_MSG, l1)
+    setOsd(w, CUSTOM_MSG + 1, l2)
+    setOsd(w, CUSTOM_MSG + 2, l3)
+    setOsd(w, CUSTOM_MSG + 3, l4)
   end
 end
 
@@ -84,22 +220,25 @@ local function work(w)
       w.at = getTime()
       w.list[#w.list + 1] = t
       if #w.list > KEEP then table.remove(w.list, 1) end
-      if w.options.SendOSD == 1 then queueSetName(w, string.sub(t, 1, 16)) end
+      textToOsd(w, t)
     end
   elseif b[1] ~= 124 then   -- 124: all zero (nothing received yet)
     w.bad = w.bad + 1
   end
-  if #w.chunks > 0 and crossfireTelemetryPush() then
-    crossfireTelemetryPush(0x7C, table.remove(w.chunks, 1))
-  end
+  workOsd(w)
 end
 
 local function create(zone, opts)
   return { zone = zone, options = opts, chunks = {}, mspSeq = 0, parts = {}, count = 0,
-           frames = 0, bad = 0, received = 0, text = nil, raw = {}, list = {} }
+           frames = 0, bad = 0, received = 0, text = nil, raw = {}, list = {},
+           osd = {}, stats = {}, silent = 0, sentAt = 0, up = false, osdState = "", osdBad = false }
 end
 
-local function update(w, opts) w.options = opts end
+local function update(w, opts)
+  w.options = opts
+  w.osd, w.chunks, w.sending, w.noCustom = {}, {}, nil, false
+  if w.text then textToOsd(w, w.text) end
+end
 local function background(w) work(w) end
 
 local function refresh(w, event, touchState)
@@ -109,7 +248,7 @@ local function refresh(w, event, touchState)
     w.list = {}
   end
   local z = w.zone
-  local barH = z.h >= 70 and 18 or 0           -- diagnostics bar at the bottom
+  local barH = z.h >= 70 and 34 or 0           -- two diagnostics lines at the bottom
   local listH = z.h - barH - 4
   -- Normal font if at least 10 lines fit, otherwise the small one.
   local font, lineH = 0, 21
@@ -134,7 +273,8 @@ local function refresh(w, event, touchState)
     for k = 1, 11 do r = r .. (w.raw[k] or 0) .. " " end
     local s = "odebrano " .. w.received .. (ago >= 0 and (", " .. ago .. " s temu") or "") ..
               " | ramki " .. w.frames .. " bledne " .. w.bad .. " | trn " .. r
-    lcd.drawText(z.x + 6, z.y + z.h - barH, s, SMLSIZE + (w.frames > 0 and GREY or RED))
+    lcd.drawText(z.x + 6, z.y + z.h - barH, "OSD " .. VERSION .. ": " .. w.osdState, SMLSIZE + (w.osdBad and RED or GREEN))
+    lcd.drawText(z.x + 6, z.y + z.h - 17, s, SMLSIZE + (w.frames > 0 and GREY or RED))
   end
 end
 

@@ -1,4 +1,4 @@
-// gate-rssi: ESP A of the two-board gate. XIAO ESP32-C5, no screen, nothing
+// gate-rssi: ESP RSSI of the two-board gate. XIAO ESP32-C5, no screen, nothing
 // to set up: it starts timing as soon as it is powered.
 //
 // The ESP32-C5's own 5 GHz receiver measures the four race channels of
@@ -8,16 +8,21 @@
 // channels are timed apart.
 //
 // Each result goes out on D4 (GPIO23, UART1, 115200 baud) as one text line
-// to ESP B (../gate-wifi), which posts it to the radio's ELRS backpack:
+// to ESP WiFi (../gate-wifi), which posts it to the radio's ELRS backpack:
 //   "R3 L1 GO"             first pass on R3: lap 1 starts
 //   "R3 L2 23.41 B22.90"   lap 2 on R3 took 23.41 s, the best is 22.90 s
 //
-// Wiring: ESP A D4 -> ESP B D5, GND - GND.
+// Lines starting with # are for the gate's web page: live levels and the
+// detector settings (../gate-wifi/src/calib.h has the format). ESP WiFi keeps the
+// settings and sends them here on D5 after every restart.
+//
+// Wiring: ESP RSSI D4 -> ESP WiFi D5, ESP WiFi D4 -> ESP RSSI D5, GND - GND.
 // Yellow LED (GPIO27): on = scanning, fast blink = a lap just counted,
 // double flash = the radio did not come up.
 // USB console (framed, python mp.py --port COMx console), optional:
 // status | enter DB | exit DB | minlap S | clear | pass R1|R3|R6|R7 | restart.
-// Console changes last until the next restart.
+// enter, exit and minlap set all channels, until the next restart; a channel
+// calibrated on the web page gets its own settings back at once.
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,17 +53,19 @@ constexpr int kCh = 4;
 constexpr const char* kNames[kCh] = {"R1", "R3", "R6", "R7"};
 constexpr int kMhz[kCh] = {5658, 5732, 5843, 5880};
 
-float enterDb = 10;    // a pass starts this far over the floor
-float exitDb = 5;      // and ends when it falls back to this
-float minLapS = 5;     // passes sooner than this after the last lap are ignored
+struct Settings {
+    float enterDb = 30;    // a pass starts at this level (noise is about -2, overload 54)
+    float exitDb = 25;     // and ends when it falls back to this
+    float minLapS = 5;     // passes sooner than this after the last lap are ignored
+} settings[kCh];
 constexpr int kGain = 30;
 
 float clampf(float v, float lo, float hi) { return !(v >= lo) ? lo : v > hi ? hi : v; }
 
-// ---- output to ESP B (UART1, D4) ---------------------------------------------------
+// ---- output to ESP WiFi (UART1, D4) ---------------------------------------------------
 constexpr uart_port_t kPort = UART_NUM_1;
 constexpr int kTxGpio = 23;   // XIAO D4
-constexpr int kRxGpio = 24;   // XIAO D5 (unused)
+constexpr int kRxGpio = 24;   // XIAO D5
 constexpr int kBaud = 115200;
 bool uartOk = false;
 uint32_t linesSent = 0, linesDropped = 0;
@@ -77,7 +84,7 @@ void uartBegin() {
     gpio_pullup_en((gpio_num_t)kRxGpio);
 }
 
-// One result line to ESP B (and to the USB console).
+// One result line to ESP WiFi (and to the USB console).
 void sendLine(const char* text) {
     char line[48];
     int n = snprintf(line, sizeof line, "%s\n", text);
@@ -107,6 +114,7 @@ char bootReport[200];
 
 struct Live {
     volatile float above = 0, level = 0, peak = 0;
+    volatile float wireAbove = -99, wireLevel = -99;   // highest since the last #V line
     volatile bool inPass = false;
 } live[kCh];
 volatile uint32_t scanRate = 0, scanFailed = 0;   // readings per second per channel
@@ -145,10 +153,15 @@ bool bringUp() {
     return wifi && live2 && dump::seed(kCheckSamples);
 }
 
+void configureAll() {
+    for (int ch = 0; ch < kCh; ++ch)
+        det[ch].configure(settings[ch].enterDb, settings[ch].exitDb, settings[ch].minLapS);
+}
+
 // Each cycle visits R1, R3, R6 and R7 in turn: every channel is timed all the time.
 void scanTask(void*) {
     radioOk = bringUp();
-    for (auto& d : det) d.configure(enterDb, exitDb, minLapS);
+    configureAll();
     uint32_t cycles = 0, count = 0;
     int64_t rateT0 = esp_timer_get_time();
     for (;;) {
@@ -158,7 +171,7 @@ void scanTask(void*) {
         }
         if (wantReconfig) {
             wantReconfig = false;
-            for (auto& d : det) d.configure(enterDb, exitDb, minLapS);
+            configureAll();
         }
         for (int ch = 0; ch < kCh; ++ch) {
             radio::hopNoWait(kMhz[ch] - kOffsetMhz, nullptr, kHopSkip);
@@ -178,6 +191,8 @@ void scanTask(void*) {
             live[ch].level = det[ch].level();
             live[ch].inPass = det[ch].inPass();
             if (a > live[ch].peak) live[ch].peak = a;
+            if (a > live[ch].wireAbove) live[ch].wireAbove = a;
+            if (live[ch].level > live[ch].wireLevel) live[ch].wireLevel = live[ch].level;
         }
         ++count;
         int64_t now = esp_timer_get_time();
@@ -229,28 +244,84 @@ void onPass(const laps::Pass& p) {
 
 void status() {
     say("gate-rssi  radio %s  %lu readings/s per channel  failed %lu  heap %lu\n"
-        "enter %.1f exit %.1f minlap %.1f gain %d | D4 115200: %s, lines sent %lu, dropped %lu\n"
+        "gain %d | D4 115200: %s, lines sent %lu, dropped %lu\n"
         "rejected: too soon %lu, too long %lu\n",
         radioOk ? "ok" : "FAILED", (unsigned long)scanRate, (unsigned long)scanFailed,
-        (unsigned long)esp_get_free_heap_size(), enterDb, exitDb, minLapS, gain, uartOk ? "on" : "NOT STARTED",
+        (unsigned long)esp_get_free_heap_size(), gain, uartOk ? "on" : "NOT STARTED",
         (unsigned long)linesSent, (unsigned long)linesDropped, (unsigned long)rejectedSoon,
         (unsigned long)rejectedLong);
     for (int ch = 0; ch < kCh; ++ch) {
         say("  %s %d MHz: level %.1f dB, over floor %+.1f (peak since last status %+.1f), in pass %d | "
-            "laps %d, last %.3f, best %.3f\n",
+            "laps %d, last %.3f, best %.3f | enter %.1f exit %.1f minlap %.1f\n",
             kNames[ch], kMhz[ch], live[ch].level, live[ch].above, live[ch].peak, live[ch].inPass,
-            sessions[ch].count(), sessions[ch].last(), sessions[ch].best());
+            sessions[ch].count(), sessions[ch].last(), sessions[ch].best(), settings[ch].enterDb,
+            settings[ch].exitDb, settings[ch].minLapS);
         live[ch].peak = live[ch].above;
     }
     say("%s", bootReport);
 }
 
-void reconfigure() {
-    enterDb = clampf(enterDb, 2, 40);
-    exitDb = clampf(exitDb, 1, enterDb - 0.5f);
-    minLapS = clampf(minLapS, 1, 120);
+void reconfigure(int ch) {
+    Settings& s = settings[ch];
+    s.enterDb = clampf(s.enterDb, 2, 60);
+    s.exitDb = clampf(s.exitDb, 1, s.enterDb - 0.5f);
+    s.minLapS = clampf(s.minLapS, 1, 120);
     wantReconfig = true;
-    say("enter %.1f exit %.1f minlap %.1f (until restart)\n", enterDb, exitDb, minLapS);
+    say("%s enter %.1f exit %.1f minlap %.1f (until restart)\n", kNames[ch], s.enterDb, s.exitDb, s.minLapS);
+}
+
+// ---- calibration link with ESP WiFi (its src/calib.h: the format) ------------------------
+int tenths(float v) { return (int)lroundf(clampf(v, -99, 200) * 10); }
+
+// Not through sendLine(): these are not results, and one lost is no loss.
+void sendInfo(const char* line, int n) {
+    size_t freeBytes = 0;
+    if (uartOk && uart_get_tx_buffer_free_size(kPort, &freeBytes) == ESP_OK && freeBytes > (size_t)n + 128)
+        uart_write_bytes(kPort, line, (size_t)n);
+}
+
+void sendSettings(int ch) {
+    int e = tenths(settings[ch].enterDb), x = tenths(settings[ch].exitDb), m = (int)lroundf(settings[ch].minLapS * 10);
+    char l[48];
+    sendInfo(l, snprintf(l, sizeof l, "#S %d %d %d %d %d\n", ch, e, x, m, ch + e + x + m));
+}
+
+void sendLevels() {
+    char l[80] = "#V";
+    int n = 2, sum = 0;
+    for (int ch = 0; ch < kCh; ++ch) {
+        int a = tenths(live[ch].wireAbove), v = tenths(live[ch].wireLevel);
+        live[ch].wireAbove = live[ch].wireLevel = -99;
+        n += snprintf(l + n, sizeof l - n, " %d %d", a, v);
+        sum += a + v;
+    }
+    n += snprintf(l + n, sizeof l - n, " %d\n", sum);
+    sendInfo(l, n);
+}
+
+void readSettings() {
+    static char rx[64];
+    static int len = 0;
+    uint8_t b[64];
+    int n = uartOk ? uart_read_bytes(kPort, b, sizeof b, 0) : 0;
+    for (int i = 0; i < n; ++i) {
+        if (b[i] != '\n') {
+            if (len < (int)sizeof rx - 1) rx[len++] = (char)b[i];
+            continue;
+        }
+        rx[len] = 0;
+        len = 0;
+        int ch, e, x, m, sum, end = 0;
+        const char* l = strstr(rx, "SET ");   // noise may sit in front of it
+        if (!l || sscanf(l, "SET %d %d %d %d %d%n", &ch, &e, &x, &m, &sum, &end) != 5 || l[end] ||
+            ch + e + x + m != sum || ch < 0 || ch >= kCh)
+            continue;
+        settings[ch].enterDb = e / 10.0f;
+        settings[ch].exitDb = x / 10.0f;
+        settings[ch].minLapS = m / 10.0f;
+        reconfigure(ch);
+        sendSettings(ch);
+    }
 }
 
 void handleLine(char* line) {
@@ -261,14 +332,11 @@ void handleLine(char* line) {
     if (!strcmp(cmd, "status")) {
         status();
     } else if (!strcmp(cmd, "enter") && arg) {
-        enterDb = f;
-        reconfigure();
+        for (int ch = 0; ch < kCh; ++ch) settings[ch].enterDb = f, reconfigure(ch);
     } else if (!strcmp(cmd, "exit") && arg) {
-        exitDb = f;
-        reconfigure();
+        for (int ch = 0; ch < kCh; ++ch) settings[ch].exitDb = f, reconfigure(ch);
     } else if (!strcmp(cmd, "minlap") && arg) {
-        minLapS = f;
-        reconfigure();
+        for (int ch = 0; ch < kCh; ++ch) settings[ch].minLapS = f, reconfigure(ch);
     } else if (!strcmp(cmd, "clear")) {
         for (int ch = 0; ch < kCh; ++ch) sessions[ch].clear(), det[ch].newSession();
         sendLine("READY");
@@ -309,6 +377,13 @@ extern "C" void app_main(void) {
         }
         laps::Pass p;
         while (xQueueReceive(passes, &p, 0) == pdTRUE) onPass(p);
+        readSettings();
+        static uint32_t infoAt = 0, infoN = 0;
+        if (radioOk && now - infoAt >= 100) {
+            infoAt = now;
+            if (++infoN % 5 == 0) sendSettings(infoN / 5 % kCh);
+            sendLevels();
+        }
         statusled::update(true, !radioOk && now > 3000);
         vTaskDelay(pdMS_TO_TICKS(10));
     }

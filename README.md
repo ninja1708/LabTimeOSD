@@ -3,41 +3,44 @@
 Stoper okrążeń FPV: bramka z dwóch płytek XIAO ESP32-C5 mierzy czas okrążenia drona i wysyła
 wynik na ekran aparatury RadioMaster TX16S (EdgeTX, wbudowany ELRS) oraz na OSD drona (Betaflight).
 
-> [!WARNING]
-> **Projekt w trakcie. Bramka nie była jeszcze testowana na płytkach.**
-> Firmware ESP A (`gate-rssi`) i ESP B (`gate-wifi`) kompiluje się, ale nie był jeszcze wgrany ani
-> sprawdzony na prawdziwych XIAO ESP32-C5 z dronem. Progi detektora, połączenie UART i wysyłka do
-> backpacka mogą wymagać poprawek. Na sprzęcie działa na razie tylko ścieżka komputer (Flask) →
-> backpack → ekran aparatury.
+**Zacznij od [INSTRUKCJI](INSTRUKCJA.md):** wgranie gotowych programów, przewody, ustawienia, kalibracja,
+latanie, krok po kroku. Ten plik opisuje szczegóły techniczne.
+
+> [!NOTE]
+> Projekt w trakcie. Próg czułości trzeba dobrać na miejscu, na swoim torze
+> ([kalibracja](INSTRUKCJA.md#7-kalibracja)).
 
 ```text
 dron (VTX analog)
    │ 5,8 GHz
    ▼
-ESP A  gate-rssi  ── skanuje R1 R3 R6 R7, wykrywa przeloty, liczy czasy
+ESP RSSI  gate-rssi  ── skanuje R1 R3 R6 R7, wykrywa przeloty, liczy czasy
    │ UART: "R3 L2 23.41 B22.90"
    ▼
-ESP B  gate-wifi  ── łączy się z Wi-Fi backpacka, POST http://10.0.0.1/text
-   │ Wi-Fi
+ESP WiFi  gate-wifi  ── własna sieć Wi-Fi „LabTimer”, strona na telefon, POST /text do backpacka
+   │ Wi-Fi (backpack łączy się z siecią ESP WiFi)
    ▼
 backpack ELRS (firmware lap-text) ──> moduł ELRS ──> wejścia trenera EdgeTX
    ▼
-widżet TxtTest (lista wiadomości) ──(opcja SendOSD)──> OSD Betaflight, element „Nazwa modelu”
+widżet TxtTest (lista wiadomości) ──(MSP2_SET_TEXT)──> OSD Betaflight
 ```
 
 **Stan testów:**
 
 | Co | Stan |
 |---|---|
-| Tekst z komputera (Flask) → backpack → ekran aparatury | sprawdzone na sprzęcie |
-| ESP A + ESP B (bramka z dwóch płytek) | zbudowane, **niesprawdzone na sprzęcie** |
-| Wysyłanie tekstu z TxtTest na OSD (SendOSD) | **niesprawdzone na sprzęcie** |
+| ESP RSSI: odbiór czterech kanałów, wykrywanie przelotów, czasy | sprawdzone na sprzęcie |
+| Połączenie płytek w obie strony, próg z ESP WiFi trafia do ESP RSSI | sprawdzone na sprzęcie |
+| ESP WiFi → backpack → ekran aparatury | sprawdzone na sprzęcie |
+| Wysyłanie z widżetu na OSD (`MSP2_SET_TEXT`) | sprawdzone na dronie |
+| Strona: kalibracja i obliczenia | przebieg sprawdzony w symulacji; dokładność progu zależy od toru |
+| Kilka telefonów i kilka dronów naraz | niesprawdzone |
 
 **Informacje:**
 
 - `esp32/gate-rssi` odbiera 5,8 GHz wbudowanym radiem ESP32-C5, bez modułu RX5808. Folder ma cały
   potrzebny kod i buduje się samodzielnie.
-- Backpack ELRS potrzebuje zmienionego firmware z dodatkiem `POST /text`. Gotowe pliki są w
+- Backpack ELRS potrzebuje zmienionego firmware z dodatkiem `POST /text`. Gotowy plik dla TX16S jest w
   `firmware/`; źródła (fork ExpressLRS Backpack, gałąź `lap-text`) nie są częścią tego repozytorium.
 - Działa tylko z **analogowym** VTX na kanałach Raceband R1, R3, R6, R7.
 - Licencja: CC BY-NC-SA 4.0, tylko użytek niekomercyjny (szczegóły w [LICENSE](LICENSE)).
@@ -46,26 +49,33 @@ widżet TxtTest (lista wiadomości) ──(opcja SendOSD)──> OSD Betaflight,
 
 ## 1. Potrzebny sprzęt
 
-- 2× Seeed Studio XIAO ESP32-C5 (ESP A i ESP B), np. [Amazon.pl](https://www.amazon.pl/dp/B0HHR52N6C).
-  Musi to być wersja **C5**: tylko ona ma radio 5 GHz, którym ESP A odbiera sygnał drona.
+- 2× Seeed Studio XIAO ESP32-C5 (ESP RSSI i ESP WiFi), np. [Amazon.pl](https://www.amazon.pl/dp/B0HHR52N6C).
+  Musi to być wersja **C5**: tylko ona ma radio 5 GHz, którym ESP RSSI odbiera sygnał drona.
 - RadioMaster TX16S (MK3) z EdgeTX i wbudowanym modułem ELRS (backpack ESP8285).
 - Dron z Betaflight, odbiornikiem ELRS i **analogowym** VTX na jednym z kanałów R1, R3, R6, R7.
-- Kabel USB-C do wgrywania i zasilania, 2–3 przewody.
+- Kabel USB-C do wgrywania (z przesyłaniem danych, nie tylko do ładowania) i 3–4 przewody.
 
 ## 2. Połączenie płytek
 
-| ESP A (gate-rssi) | ESP B (gate-wifi) | Uwagi |
+| ESP RSSI (gate-rssi) | ESP WiFi (gate-wifi) | Uwagi |
 |---|---|---|
 | D4 (GPIO23, TX) | D5 (GPIO24, RX) | wyniki, 115200 baud, 3,3 V |
+| D5 (GPIO24, RX) | D4 (GPIO23, TX) | ustawienia czułości z telefonu |
 | GND | GND | obowiązkowo |
-| 5V | 5V | tylko gdy obie płytki zasila jeden kabel USB |
+| VBUS (5 V) | VBUS (5 V) | tylko gdy obie płytki zasila jeden kabel USB |
 
+Przewody D4 i D5 idą na krzyż. Nie łącz VBUS–VBUS, gdy obie płytki mają własny kabel USB.
 Nie używaj D6/D7 (UART0, logi startowe).
 
 ## 3. Wgrywanie
 
+ESP RSSI i ESP WiFi najprościej wgrać programem [WGRAJ.bat](WGRAJ.bat) (3.2). PlatformIO jest potrzebny tylko
+do własnych zmian w kodzie.
+
 Polecenia `pio` uruchamiaj w PowerShell lub cmd (nie w Git Bash) z głównego folderu tego
-repozytorium. `COMx` to port płytki (Menedżer urządzeń).
+repozytorium. Potrzebny jest [PlatformIO](https://platformio.org/install/cli). `COMx` to port płytki
+(Menedżer urządzeń). Gdy płytka się nie pojawia: zmień kabel albo przytrzymaj przycisk B (BOOT) przy
+podłączaniu.
 
 ### 3.1 Backpack (aparatura)
 
@@ -79,16 +89,52 @@ Backpack musi mieć firmware z dodatkiem `/text` (gałąź `lap-text`). Oryginal
 
 Powrót do oryginału: ExpressLRS Configurator, oficjalne wydanie Backpacka.
 
-### 3.2 ESP A i ESP B
+### 3.2 ESP RSSI i ESP WiFi
+
+**Windows, bez PlatformIO:**
+
+1. Pobierz całe repozytorium (na GitHubie: Code → Download ZIP) i je rozpakuj.
+2. Uruchom `WGRAJ.bat`. Jeśli Windows ostrzeże o nieznanym pliku, możesz najpierw obejrzeć skrypt:
+   `wgrywanie/wgraj.ps1`.
+3. Podłącz jedną płytkę i naciśnij „Wgraj ESP RSSI” albo „Wgraj ESP WiFi”.
+4. Poczekaj na „Gotowe!”, podłącz drugą płytkę i wgraj jej drugi program.
+
+Program zapamiętuje, która płytka jest która, i ostrzega przed pomyłką. Używa `esptool` firmy Espressif:
+bierze go z PlatformIO, a gdy go nie ma, pobiera raz z GitHuba (60 MB, potrzebny internet). Zapisane czasy
+i kalibracja zostają w płytce.
+
+**Ręcznie, dowolny system** (`esptool` 5, pliki z folderu `firmware`; adresy są ważne):
+
+```text
+esptool --chip esp32c5 --port COMx write-flash 0x2000 firmware/esp-rssi/bootloader.bin 0x8000 firmware/esp-rssi/partitions.bin 0x10000 firmware/esp-rssi/firmware.bin
+esptool --chip esp32c5 --port COMy write-flash 0x2000 firmware/esp-wifi/bootloader.bin 0x8000 firmware/esp-wifi/partitions.bin 0xe000 firmware/esp-wifi/boot_app0.bin 0x10000 firmware/esp-wifi/firmware.bin
+```
+
+**Z kodu (PlatformIO):**
 
 ```text
 pio run -d esp32/gate-rssi -e xiaoc5 -t upload --upload-port COMx
 pio run -d esp32/gate-wifi -t upload --upload-port COMy
 ```
 
-Obie płytki działają od razu po włączeniu: nie trzeba niczego ustawiać ani zapisywać.
+Po zmianie kodu skopiuj nowy `firmware.bin` z `esp32/gate-…/.pio/build/xiaoc5/` do `firmware/esp-…/`,
+inaczej `WGRAJ.bat` wgra starą wersję.
 
-### 3.3 Widżet na kartę SD
+Najwygodniej podłączać po jednej płytce, wtedy nie da się ich pomylić. Płytek nie trzeba ustawiać. Backpackowi trzeba raz podać sieć ESP WiFi (niżej).
+
+### 3.3 Backpack w sieci ESP WiFi (raz)
+
+1. Włącz ESP WiFi: tworzy sieć `LabTimer` (hasło `labtimer1`).
+2. Połącz telefon lub komputer z siecią backpacka, otwórz http://10.0.0.1.
+3. W części o sieci domowej (*home network*) wybierz `LabTimer`, wpisz hasło i zapisz z połączeniem.
+4. Połącz telefon z siecią `LabTimer` i otwórz http://192.168.4.1. Po chwili strona pokaże
+   „Aparatura połączona”.
+
+Kolejność włączania jest dowolna. Backpack, który nie znajdzie sieci, tworzy własną; ESP WiFi po 15 s
+wchodzi do niej i każe mu przejść do `LabTimer`. Szuka tylko sieci o nazwie wpisanej w
+`kBackpackSsid` (`esp32/gate-wifi/src/main.cpp`): przy innej aparaturze wpisz tam jej nazwę.
+
+### 3.4 Widżet na kartę SD
 
 Skopiuj folder `lua/WIDGETS` na kartę SD aparatury. Wyjdzie `/WIDGETS/TxtTest/main.lua`.
 
@@ -97,7 +143,8 @@ Skopiuj folder `lua/WIDGETS` na kartę SD aparatury. Wyjdzie `/WIDGETS/TxtTest/m
 1. **ELRS Lua → Backpack:**
    - **HT Enable = On**
    - **HT Start Channel = EdgeTX**
-2. **ELRS Lua → Telem Ratio:** dowolna wartość **oprócz Off** (np. Std). Potrzebne tylko do OSD.
+2. **ELRS Lua → Telem Ratio:** **1:4** (lub 1:2). Potrzebne do OSD: przy Std
+   teksty idą do drona bardzo wolno i widżet pokazuje brak odpowiedzi.
 3. **Model → Trainer:** tryb **Master/CRSF**.
 4. **Ekran główny:** długie przytrzymanie → dodaj widżet **TxtTest**. Najlepiej na cały ekran
    (mieści się wtedy co najmniej 10 linii).
@@ -105,54 +152,72 @@ Skopiuj folder `lua/WIDGETS` na kartę SD aparatury. Wyjdzie `/WIDGETS/TxtTest/m
 
 | Opcja | Wartość | Opis |
 |---|---|---|
-| SendOSD | 0 / 1 | 1: każda nowa wiadomość (pierwsze 16 znaków) idzie też na OSD drona |
+| OSD | 0 / 1 / 2 | 0: wyłączone; 1: cztery linie w Custom Message 1–4 (Betaflight 2025.12+), a na starszym jedna linia w Craft Name; 2: tylko jedna linia w Craft Name (Betaflight 4.4+) |
 
 **Obsługa widżetu:** najnowsza wiadomość na dole, zielona. Długie ENTER albo dotknięcie ekranu czyści
-listę. Na dole pasek diagnostyczny: liczba odebranych wiadomości, sekundy od ostatniej, liczba ramek
+listę. Na dole linia `OSD v6:` (czy dron przyjął tekst) i pasek diagnostyczny: liczba odebranych wiadomości, sekundy od ostatniej, liczba ramek
 dobrych i błędnych, surowe wartości trn5–15.
 
 ## 5. Ustawienia Betaflight (OSD)
 
 1. Betaflight Configurator → zakładka **OSD**.
-2. Włącz element **„Nazwa modelu”** (po angielsku *Craft Name*): pierwszy kwadracik = profil OSD 1.
+2. Betaflight 2025.12 i nowszy (opcja widżetu OSD = 1): włącz elementy **Custom Message 1–4**.
+   Przed pierwszym tekstem pokazują `CUSTOM_MSG1` itd.
+3. Starszy Betaflight albo opcja OSD = 2: włącz **„Nazwa modelu”** (po angielsku *Craft Name*).
    To nie jest „Nazwa pilota”.
-3. Ustaw go na podglądzie, kliknij **Zapisz**.
+4. Ustaw elementy na podglądzie (pierwszy kwadracik = profil OSD 1), kliknij **Zapisz**.
 
 Port MSP nie jest potrzebny: tekst przychodzi przez odbiornik ELRS (Serial RX, CRSF).
-Element mieści **16 znaków**: `R3 L2 23.41 B22.90` (18 znaków) zostanie ucięty do `R3 L2 23.41 B22.`.
+
+Jedna linia mieści **16 znaków**, więc wynik idzie bez kanału: `L2 23.41 B22.90`. Cztery linie:
+`L2 23.41`, `BEST 22.90`, `AVG 23.15`, `LAPS 2`. Litery są zamieniane na wielkie, bo w czcionce
+OSD pod małymi są symbole.
 
 ## 6. Parametry
 
-### ESP A: gate-rssi
+### ESP RSSI: gate-rssi
 
 | Parametr | Domyślnie | Zakres | Opis |
 |---|---|---|---|
 | Kanały | R1 5658, R3 5732, R6 5843, R7 5880 MHz | stałe | skanowane na zmianę, każdy ma własny detektor i własne okrążenia |
-| enter | 10 dB | 2–40 | przelot zaczyna się, gdy sygnał jest tyle ponad tłem |
-| exit | 5 dB | 1 – (enter − 0,5) | przelot kończy się, gdy sygnał spadnie do tej wartości |
+| enter | 30 dB | 2–60 | przelot zaczyna się, gdy sygnał osiągnie ten poziom (szum to ok. −2 dB, przesterowanie ok. 54 dB) |
+| exit | 25 dB | 1 – (enter − 0,5) | przelot kończy się, gdy sygnał spadnie do tej wartości |
 | minlap | 5 s | 1–120 | przeloty szybsze niż tyle od ostatniego okrążenia są odrzucane |
 | gain | 30 | stały | wzmocnienie odbiornika |
 | UART | D4, 115200 baud | stały | jedna linia tekstu na wynik |
 
-Zmiany `enter`, `exit`, `minlap` z konsoli działają do restartu. Na stałe zmienia się je w
-`esp32/gate-rssi/src/main.cpp` (zmienne `enterDb`, `exitDb`, `minLapS`).
+`enter`, `exit` i `minlap` ustawia się osobno dla każdego kanału na stronie w telefonie (rozdział 9).
+Pamięta je ESP WiFi i wysyła do ESP RSSI po każdym włączeniu. Zmiany z konsoli ESP RSSI działają do restartu.
 
 Dioda (GPIO27): świeci = skanuje, szybkie mruganie = zaliczone okrążenie, podwójny błysk = radio
 nie wystartowało.
 
-### ESP B: gate-wifi
+### ESP WiFi: gate-wifi
 
 | Parametr | Wartość | Opis |
 |---|---|---|
-| Sieć Wi-Fi | `ExpressLRS TX Backpack CD0CBD` | sieć backpacka tej aparatury |
-| Hasło | `expresslrs` | domyślne hasło ELRS |
-| Adres backpacka | `10.0.0.1` | wysyłka `POST /text` |
-| UART | D5, 115200 baud | wejście z ESP A |
-| Ponawianie | 3 próby, limit czasu 1,5 s | potem wiadomość liczona jako nieudana |
-| Kolejka | 16 wiadomości | nadmiar liczony jako `dropped` |
+| Sieć Wi-Fi | `LabTimer`, hasło `labtimer1` | własna sieć ESP WiFi, 2,4 GHz, kanał 6 |
+| Strona | http://192.168.4.1 | wybór kanału, baterie, najlepsze okrążenie, 2 i 3 pod rząd, CSV, test |
+| Zapis | 4000 zdarzeń w pamięci flash | zostaje po wyłączeniu; wszystkie 4 kanały, także niewybrane |
+| Adres backpacka | wykrywany sam | ESP WiFi pyta urządzenia w swojej sieci o `/config` |
+| UART | D5, 115200 baud | wejście z ESP RSSI |
+| Przerwa między tekstami | ok. 0,8–3,2 s, zależnie od długości | nowy tekst przerywałby poprzedni |
+| Ponawianie | aż backpack wróci do sieci | po 3 odpowiedziach z błędem tekst liczony jako nieudany |
+| Kolejka | 16 wiadomości | przy pełnej wypada najstarsza (`dropped`) |
 
-Inna aparatura (inna nazwa sieci): zmień `kSsid`, `kWifiPass`, `kHost` w
-`esp32/gate-wifi/src/main.cpp` i wgraj ponownie.
+Nazwę i hasło sieci zmienisz w `esp32/gate-wifi/src/main.cpp` (`kSsid`, `kWifiPass`, min. 8 znaków).
+
+**Strona z wynikami.** Do sieci może wejść backpack i 7 telefonów. Każdy telefon wybiera na górze swój
+kanał (R1, R3, R6, R7) i go pamięta. Kanał wysyłany na OSD to osobne, wspólne ustawienie: na dole strony
+„OSD, test i dane”.
+Dla każdej baterii strona liczy najlepsze okrążenie oraz
+najlepszą sumę 2 i 3 okrążeń **pod rząd**. „Ranking” to 3 najszybsze okrążenia kanału ze wszystkich
+baterii, z najszybszym czasem na górze.
+
+**Nowa bateria** zaczyna numerację okrążeń od 1. Na kanale OSD wykrywana jest sama: dron znika na ponad 3 s i wraca
+z wyższym napięciem, co najmniej 4,05 V na ogniwo. Wymaga to **ELRS Lua → Backpack → Telemetry = WiFi**
+i włączonej telemetrii w Betaflight; strona pokazuje wtedy napięcie drona. Bez tego, i na
+pozostałych kanałach, naciśnij przycisk „Nowa bateria” po zmianie baterii, przed startem. Pierwszy przelot po zmianie to start, nie okrążenie.
 
 ### Backpack (lap-text)
 
@@ -169,13 +234,13 @@ Inna aparatura (inna nazwa sieci): zmień `kSsid`, `kWifiPass`, `kHost` w
 |---|---|
 | Pamiętane wiadomości | 20 ostatnich |
 | Czcionka | normalna, mała gdy nie mieści się 10 linii |
-| SendOSD | patrz rozdział 4 |
+| OSD | patrz rozdział 4 |
 
 ## 7. Format wiadomości
 
 | Wiadomość | Kiedy | Znaczenie |
 |---|---|---|
-| `READY` | ESP B połączyła się z Wi-Fi | bramka gotowa |
+| `R3 READY` | ESP WiFi znalazła backpack, zmiana kanału OSD albo nowa bateria | bramka gotowa na kanale R3 |
 | `R3 L1 GO` | pierwszy przelot na kanale R3 | start pierwszego okrążenia |
 | `R3 L2 23.41 B22.90` | kolejny przelot | kanał R3, ukończone okrążenie nr 2, czas 23,41 s, najlepszy 22,90 s |
 | `R3 L5 1:42.3 B58.10` | okrążenie ≥ 100 s | czas w formacie min:s |
@@ -185,10 +250,10 @@ Dwa drony na różnych kanałach liczą się osobno.
 
 ## 8. Konsole USB (opcjonalne)
 
-### ESP A (konsola ramkowa, przez `mp.py`)
+### ESP RSSI (konsola ramkowa, przez `mp.py`)
 
 Konsola używa ramek (znacznik `A5 5A`, długość, CRC-16), więc zwykły monitor portu jej nie obsłuży.
-Narzędzia `mp.py` nie ma w tym repozytorium. Bez niego ESP A i tak działa normalnie, tylko nie da się
+Narzędzia `mp.py` nie ma w tym repozytorium. Bez niego ESP RSSI i tak działa normalnie, tylko nie da się
 zmieniać progów w locie.
 
 ```text
@@ -203,7 +268,7 @@ python mp.py --port COMx console
 | `pass R3` | udawany przelot na kanale (bez kanału: R1) |
 | `restart` | pełny restart |
 
-### ESP B (zwykły monitor, 115200)
+### ESP WiFi (zwykły monitor, 115200)
 
 ```text
 pio device monitor -b 115200 --port COMy
@@ -211,69 +276,62 @@ pio device monitor -b 115200 --port COMy
 
 | Komenda | Opis |
 |---|---|
-| `status` | liczba linii z ESP A, ostatnia linia, stan Wi-Fi, wysłane / nieudane / odrzucone, ostatnia odpowiedź backpacka |
+| `status` | liczba linii z ESP RSSI, ostatnia linia, adres backpacka, wysłane / nieudane / odrzucone / czekające, ostatnia odpowiedź backpacka |
 | `send TEKST` | wysyła dowolny tekst do backpacka |
+| `line R3 L2 23.41 B22.90` | udaje linię z ESP RSSI (wynik się zapisuje) |
+| `gate R1 33.5 5` | zapisuje próg (dB) i najkrótsze okrążenie (s) kanału, jak strona |
+| `pins` | sprawdza przewody: przy dobrym połączeniu D4 = 1 i D5 = 1, reszta 0 |
+| `new` / `clear` | nowa bateria / usunięcie wszystkich czasów |
 
-## 9. Strojenie progów
+## 9. Kalibracja czułości z telefonu
 
-1. Włącz drona na stole kilka metrów od bramki, wpisz `status` na ESP A: zapamiętaj „over floor”
-   jego kanału.
-2. Przeleć przez bramkę i znowu `status`: „peak since last status” to szczyt przelotu.
-3. `enter` ustaw mniej więcej w połowie szczytu, `exit` o 3–5 dB niżej.
-4. Liczba `rejected: too soon` rośnie, gdy jeden przelot liczy się kilka razy → zwiększ `minlap`
-   albo `exit`. Brak przelotów → zmniejsz `enter`.
-5. Dobre wartości wpisz na stałe w `gate-rssi/src/main.cpp`.
+Krok po kroku: [INSTRUKCJA, rozdział 7](INSTRUKCJA.md#7-kalibracja). Strona mierzy najwyższy sygnał na torze
+i w bramce, a próg proponuje w połowie między nimi. Potrzebny jest przewód ESP WiFi D4 → ESP RSSI D5.
+
+Wyższy próg = mniejsza czułość. Bramka liczy jeszcze za daleko → podnieś próg. Gubi przeloty → obniż.
+Próg końca przelotu (`exit`) jest zawsze 5 dB niżej. Przeloty w czasie pomiaru nie są okrążeniami,
+następny przelot zaczyna liczenie od nowa.
+
+Próg to stały poziom sygnału, więc po zmianie mocy VTX, anteny albo miejsca czujnika zrób kalibrację
+od nowa. Gdy oba pomiary są prawie równe albo strona pisze o przesterowaniu (częste na małym torze
+w pokoju), ustaw najniższą moc VTX albo odepnij antenę od ESP RSSI: ta płytka tylko odbiera. Anteny ESP WiFi
+i drona zostaw.
+
+Najkrótsze okrążenie ustaw poniżej swojego najlepszego czasu: szybsze przeloty są odrzucane.
 
 ## 10. Test bez drona
 
-1. Aparatura z widżetem włączona, Wi-Fi backpacka włączone.
-2. ESP B: po chwili na radiu pojawia się `READY`.
-3. ESP B: `send TEST` → na radiu `TEST`.
-4. ESP A: dwa razy `pass R3` → `R3 L1 GO`, potem `R3 L1 …`.
-
-### Strona testowa (Flask)
-
-Wysyłanie dowolnego tekstu z komputera:
-
-1. Komputer połącz z siecią `ExpressLRS TX Backpack CD0CBD` (hasło `expresslrs`).
-2. ```text
-   cd flask
-   pip install -r requirements.txt     (tylko za pierwszym razem)
-   python app.py                       ->  http://127.0.0.1:5000
-   ```
-3. Wpisz tekst (do 32 znaków) → „Wyślij”. Backpack odpowiada `ok N`.
-
-Opcje: `--backpack ADRES` (domyślnie 10.0.0.1), `--host 0.0.0.0` (dostęp z innych urządzeń),
-`--port N` (domyślnie 5000). ESP B i Flask mogą wysyłać jednocześnie.
+1. Włącz ESP WiFi, potem aparaturę z widżetem (Wi-Fi backpacka włączone).
+2. Po chwili na radiu pojawia się np. `R1 READY`.
+3. Na stronie http://192.168.4.1 wpisz `TEST` → „Wyślij” (albo konsola ESP WiFi: `send TEST`) → na radiu `TEST`.
+4. Okrążenia na niby: konsola ESP WiFi, `line R1 L1 GO`, potem `line R1 L1 12.34 B12.34`. Zapisują się jak
+   prawdziwe. Z konsoli ESP RSSI: dwa razy `pass R3` w odstępie ponad 5 s → `R3 L1 GO`, potem `R3 L1 …`.
 
 ## 11. Problemy
 
 | Objaw | Co sprawdzić |
 |---|---|
-| Brak `READY` | Wi-Fi backpacka włączone? `status` na ESP B: „NOT connected” → nazwa sieci / hasło |
-| `status` ESP B: 0 linii z ESP A | przewód D4→D5 i GND; ESP A ma zasilanie i świeci dioda |
+| Brak `READY`, strona: „Nie widzę aparatury” | Wi-Fi backpacka włączone? `kBackpackSsid` zgodne z jego siecią? Poczekaj ok. 30 s; nazwa sieci i hasło jak w 3.3 |
+| `status` ESP WiFi: 0 linii z ESP RSSI | przewód D4→D5 i GND; ESP RSSI ma zasilanie i świeci dioda |
 | Widżet: „Czekam na tekst”, ramki 0 | HT Enable = On, HT Start Channel = EdgeTX, Trainer = Master/CRSF, backpack z firmware lap-text |
 | Widżet: rosną `bledne` | Trainer musi być Master/CRSF; kanały trenera nie mogą być nadpisywane przez inne źródło |
-| ESP B: odpowiedź `404` | backpack ma oryginalny firmware (brak `/text`) |
-| Nic na OSD | SendOSD = 1, Telem Ratio ≠ Off, element „Nazwa modelu” włączony w aktywnym profilu OSD |
-| Przeloty nie są liczone | dron na R1/R3/R6/R7? `status` na ESP A; zmniejsz `enter` |
-| Jeden przelot liczony kilka razy | zwiększ `minlap` / `exit` |
-
-### Backpack w sieci domowej
-
-Backpack może łączyć się z istniejącą siecią (strona backpacka → sieć domowa, albo pola Wi-Fi w
-ExpressLRS Configuratorze). Gdy przez 30 s nie połączy się, wraca do własnej sieci. W sieci domowej
-nie ma już adresu 10.0.0.1: dostaje adres z routera (strona: http://elrs_txbp.local). Wtedy:
-Flask uruchamiasz z `--backpack ADRES`, a ESP B wymaga zmiany `kSsid`, `kWifiPass`, `kHost`
-(najprościej przypisać backpackowi stały adres w routerze).
+| ESP WiFi: odpowiedź `404` | backpack ma oryginalny firmware (brak `/text`) |
+| Nic na OSD, widżet: „OK, dron przyjal” | element (Craft Name albo Custom Message) włączony w aktywnym profilu OSD i zapisany |
+| Widżet: „brak odpowiedzi” / „brak polaczenia z dronem” | dron zasilony i połączony, Telem Ratio 1:4 lub 1:2, telemetria włączona w Betaflight, zamknięte menu ELRS i Betaflight Lua |
+| Widżet: „dron odrzucil” | Betaflight starszy niż 4.4 |
+| Przeloty nie są liczone | dron na R1/R3/R6/R7? zmniejsz próg (rozdział 9) |
+| Jeden przelot liczony kilka razy | zwiększ najkrótsze okrążenie (rozdział 9) |
+| Bramka liczy drona, który jest obok | kalibracja (rozdział 9) |
+| „Bramka nie potwierdziła ustawień” | przewód ESP WiFi D4 → ESP RSSI D5; komenda `pins` na ESP WiFi |
 
 ## 12. Co jest w folderze
 
 | Folder | Co to jest |
 |---|---|
-| `esp32/gate-rssi/` | **ESP A**: skaner R1/R3/R6/R7, wykrywanie przelotów, czasy, wyjście UART |
-| `esp32/gate-wifi/` | **ESP B**: UART → Wi-Fi → backpack |
-| `firmware/` | gotowe pliki backpacka z `POST /text`: `ESP8285_…` (TX16S), `ESP32C3_…` |
-| `lua/WIDGETS/TxtTest/` | widżet EdgeTX: lista wiadomości, opcja SendOSD |
-| `flask/` | strona testowa na komputer |
-
+| `esp32/gate-rssi/` | **ESP RSSI**: skaner R1/R3/R6/R7, wykrywanie przelotów, czasy, wyjście UART |
+| `esp32/gate-wifi/` | **ESP WiFi**: UART → własna sieć Wi-Fi → backpack, strona na telefon |
+| `WGRAJ.bat`, `wgrywanie/` | okno do wgrywania obu płytek (Windows) |
+| `firmware/esp-rssi/`, `firmware/esp-wifi/` | gotowe programy płytek |
+| `firmware/ESP8285_…` | gotowy plik backpacka z `POST /text` dla TX16S (ESP8285) |
+| `lua/WIDGETS/TxtTest/` | widżet EdgeTX: lista wiadomości, wysyłanie na OSD |
+| `INSTRUKCJA.md` | krok po kroku: wgrywanie, przewody, ustawienia, kalibracja, latanie |

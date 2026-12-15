@@ -8,7 +8,6 @@ namespace laps {
 namespace {
 constexpr float kFallS = 0.5f;          // floor's time constant on the way down
 constexpr float kRiseDbPerS = 0.5f;     // floor's fastest climb
-constexpr float kParkResetS = 8;        // in a pass this long: a parked quad, start again
 int16_t centi(float db) { return (int16_t)(db > 327 ? 32700 : db < -327 ? -32700 : lroundf(db * 100)); }
 }  // namespace
 
@@ -43,7 +42,7 @@ bool PassDetector::push(double t, float db, Pass* out) {
     if (!inPass_) {
         if (v_ < floor_) floor_ += (v_ - floor_) * fminf(1.0f, (float)dt / kFallS);
         else floor_ += fminf(v_ - floor_, kRiseDbPerS * (float)dt);
-        if (v_ - floor_ >= enter_) {
+        if (v_ >= enter_) {
             inPass_ = true;
             start_ = t;
             peak_ = v_;
@@ -58,12 +57,7 @@ bool PassDetector::push(double t, float db, Pass* out) {
         if (ms > st_[ns_ - 1]) st_[ns_] = ms, sv_[ns_] = centi(v_), ++ns_;   // one per ms
     }
     if (v_ > peak_) peak_ = v_;
-    if (t - start_ > kParkResetS) {
-        inPass_ = false;
-        floor_ = v_;
-        return false;
-    }
-    if (v_ - floor_ > exit_) return false;
+    if (v_ > exit_) return false;   // a quad parked in the gate: one long, rejected pass
 
     inPass_ = false;
     // The middle of the stretch within plateauDb of the peak.
