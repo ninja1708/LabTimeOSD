@@ -3,6 +3,11 @@
 Wszystko, czego potrzebujesz, jest w tym folderze. Nic nie trzeba programować. Rozdziały 1–6 robisz
 **raz**. Przy każdym lataniu wystarczy [rozdział 8](#8-każde-latanie).
 
+> [!WARNING]
+> **Całość była testowana tylko na aparaturze RadioMaster TX16S MK3.** Na żadnej innej (Pocket, Boxer, Zorro,
+> TX12, TX15, starszy TX16S i pozostałe) nikt jej jeszcze nie uruchamiał. Według listy ELRS programy do nich
+> pasują, a skrypt LapT działa w symulacji, ale robisz to na własne ryzyko.
+
 | Plik | Do czego |
 |---|---|
 | `WGRAJ.bat` | wgrywa programy do obu płytek i do backpacka aparatury (Windows) |
@@ -60,6 +65,9 @@ ten czas bramkę.
 4. Poczekaj 20 s, powtórz punkty 1 i 2 i naciśnij **„Wgraj backpack” drugi raz**. Teraz backpack dostaje
    sieć `LabTimer`. Ma się pojawić „Gotowe!”.
 
+Ten przycisk był sprawdzony tylko w symulacji, jeszcze na żadnej prawdziwej aparaturze. Gdyby zawiódł,
+wgraj plik ręcznie: [README, rozdział 3.1](README.md#31-backpack-aparatura).
+
 Program sam dobiera plik do aparatury, a backpack odrzuca niepasujący. Potrzebne są ELRS z backpackiem
 i EdgeTX.
 
@@ -76,7 +84,7 @@ Powrót do oryginału: ExpressLRS Configurator, oficjalne wydanie Backpacka.
 5. Pokaż czasy na ekranie:
    - **kolorowy:** na ekranie głównym przytrzymaj długo i dodaj widżet **TxtTest**, najlepiej na cały ekran.
      W jego opcjach ustaw **OSD = 1**. Na dole powinno być `OSD v6`.
-   - **czarno-biały:** Model → **Display** → Screen 1 = **Script**, wybierz **LapT**. Potem na ekranie głównym
+   - **czarno-biały** (nietestowane na prawdziwej aparaturze): Model → **Display** → Screen 1 = **Script**, wybierz **LapT**. Potem na ekranie głównym
      otwórz ekran telemetrii (przycisk TELE albo przytrzymaj PAGE). Zobaczysz `LapT v1` i „Czekam na bramke”.
 
 Skrypt LapT działa też w tle, więc nie musisz mieć go otwartego. Pokazuje ostatni czas, najlepszy (Naj),
@@ -141,7 +149,7 @@ od **ESP RSSI** (ta płytka tylko odbiera) i zmierz ponownie. Nie odpinaj anten 
 4. Leć. **Pierwszy przelot to start** (na aparaturze `R1 L1 GO`), czasy liczą się od drugiego.
 5. Po locie zobacz na stronie ranking, najlepsze okrążenie oraz 2 i 3 okrążenia pod rząd.
 
-Na OSD zobaczysz np.:
+Na OSD zobaczysz np. (Betaflight 2025.12 i nowszy; starszy pokazuje jedną linię, np. `L3 12.48 B11.92`):
 
 | Linia | Znaczenie |
 |---|---|

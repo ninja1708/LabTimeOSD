@@ -1,12 +1,15 @@
 # LabTimeOSD
 
 Stoper okrążeń FPV: bramka z dwóch płytek XIAO ESP32-C5 mierzy czas okrążenia drona i wysyła
-wynik na ekran aparatury RadioMaster TX16S (EdgeTX, wbudowany ELRS) oraz na OSD drona (Betaflight).
+wynik na ekran aparatury z EdgeTX i wbudowanym ELRS oraz na OSD drona (Betaflight).
 
 **Zacznij od [INSTRUKCJI](INSTRUKCJA.md):** wgranie gotowych programów, przewody, ustawienia, kalibracja,
 latanie, krok po kroku. Ten plik opisuje szczegóły techniczne.
 
-> [!NOTE]
+> [!WARNING]
+> **Testowane tylko na aparaturze RadioMaster TX16S MK3.** Na żadnej innej projekt nie był jeszcze uruchamiany:
+> pliki dla Pocketa, Boxera, Zorro, TX12, TX15 i starszego TX16S są, ale niesprawdzone.
+>
 > Projekt w trakcie. Próg czułości trzeba dobrać na miejscu, na swoim torze
 > ([kalibracja](INSTRUKCJA.md#7-kalibracja)).
 
@@ -22,7 +25,7 @@ ESP WiFi  gate-wifi  ── własna sieć Wi-Fi „LabTimer”, strona na telefo
    ▼
 backpack ELRS (firmware lap-text) ──> moduł ELRS ──> wejścia trenera EdgeTX
    ▼
-widżet TxtTest (lista wiadomości) ──(MSP2_SET_TEXT)──> OSD Betaflight
+widżet TxtTest albo skrypt LapT ──(MSP2_SET_TEXT)──> OSD Betaflight
 ```
 
 **Stan testów:**
@@ -31,11 +34,13 @@ widżet TxtTest (lista wiadomości) ──(MSP2_SET_TEXT)──> OSD Betaflight
 |---|---|
 | ESP RSSI: odbiór czterech kanałów, wykrywanie przelotów, czasy | sprawdzone na sprzęcie |
 | Połączenie płytek w obie strony, próg z ESP WiFi trafia do ESP RSSI | sprawdzone na sprzęcie |
-| ESP WiFi → backpack → ekran aparatury | sprawdzone na sprzęcie |
-| Wysyłanie z widżetu na OSD (`MSP2_SET_TEXT`) | sprawdzone na dronie |
+| ESP WiFi → backpack → ekran aparatury | sprawdzone na TX16S MK3 |
+| Wysyłanie z widżetu na OSD (`MSP2_SET_TEXT`) | sprawdzone na dronie, z TX16S MK3 |
 | Strona: kalibracja i obliczenia | przebieg sprawdzony w symulacji; dokładność progu zależy od toru |
-| Przycisk „Wgraj backpack” i wybór aparatury na stronie | sprawdzone w symulacji, **niesprawdzone na aparaturze** |
-| Skrypt LapT na czarno-białe ekrany | sprawdzony w symulacji, **niesprawdzony na aparaturze** |
+| Przycisk „Wgraj backpack” i wybór aparatury na stronie | sprawdzone w symulacji, **niesprawdzone na prawdziwej aparaturze** |
+| `WGRAJ.bat`: wgrywanie płytek | ESP WiFi sprawdzona; ESP RSSI i start przez dwuklik **niesprawdzone** |
+| Skrypt LapT na czarno-białe ekrany | sprawdzony w symulacji, **niesprawdzony na prawdziwej aparaturze** |
+| Inne aparatury niż TX16S MK3 | **niesprawdzone** |
 | Kilka telefonów i kilka dronów naraz | niesprawdzone |
 
 **Informacje:**
@@ -53,7 +58,9 @@ widżet TxtTest (lista wiadomości) ──(MSP2_SET_TEXT)──> OSD Betaflight
 
 - 2× Seeed Studio XIAO ESP32-C5 (ESP RSSI i ESP WiFi), np. [Amazon.pl](https://www.amazon.pl/dp/B0HHR52N6C).
   Musi to być wersja **C5**: tylko ona ma radio 5 GHz, którym ESP RSSI odbiera sygnał drona.
-- RadioMaster TX16S (MK3) z EdgeTX i wbudowanym modułem ELRS (backpack ESP32-C3; starszy TX16S ma ESP8285).
+- Aparatura z EdgeTX i wbudowanym modułem ELRS z backpackiem:
+  - **RadioMaster TX16S MK3** (backpack ESP32-C3): jedyna przetestowana,
+  - TX15 (ESP32-C3), starszy TX16S, Pocket, Boxer, Zorro, TX12 (ESP8285): nietestowane.
 - Dron z Betaflight, odbiornikiem ELRS i **analogowym** VTX na jednym z kanałów R1, R3, R6, R7.
 - Kabel USB-C do wgrywania (z przesyłaniem danych, nie tylko do ładowania) i 3–4 przewody.
 
@@ -87,8 +94,8 @@ Backpack musi mieć firmware z dodatkiem `/text` (gałąź `lap-text`). Oryginal
   [INSTRUKCJI, rozdział 3](INSTRUKCJA.md#3-wgraj-program-backpacka-w-aparaturze). Ustawia też sieć z 3.3.
 - **Przez stronę backpacka:** włącz Wi-Fi backpacka (ELRS Lua → WiFi Connectivity → Enable Backpack
   WiFi), połącz się z jego siecią, otwórz http://10.0.0.1 → Update → wybierz
-  `firmware/ESP32C3_TX_Backpack_text.bin` (TX16S MK3) albo `firmware/ESP8285_TX_Backpack_text.bin` (starszy
-  TX16S). Przy komunikacie o niezgodności (*mismatch*) nie wymuszaj wgrania.
+  `firmware/ESP32C3_TX_Backpack_text.bin` (TX16S MK3) albo `firmware/ESP8285_TX_Backpack_text.bin` (Pocket,
+  Boxer, Zorro, TX12, starszy TX16S). Przy komunikacie o niezgodności (*mismatch*) nie wymuszaj wgrania.
 - **Albo przez ExpressLRS Configurator** (gdy masz źródła backpacka z gałęzią `lap-text`): zakładka
   Backpack → Local → ścieżka do folderu backpacka → cel swojej aparatury, np. „RadioMaster TX16S MK3 Internal TX”.
 
@@ -152,10 +159,11 @@ Aparatury z kolorowym ekranem: skopiuj folder `lua/WIDGETS` na kartę SD aparatu
 1. **ELRS Lua → Backpack:**
    - **HT Enable = On**
    - **HT Start Channel = EdgeTX**
+   - **Telemetry = WiFi** (napięcie drona na stronie i samoczynne wykrywanie nowej baterii)
 2. **ELRS Lua → Telem Ratio:** **1:4** (lub 1:2). Potrzebne do OSD: przy Std
    teksty idą do drona bardzo wolno i widżet pokazuje brak odpowiedzi.
 3. **Model → Trainer:** tryb **Master/CRSF**.
-4. **Ekran główny:** długie przytrzymanie → dodaj widżet **TxtTest**. Najlepiej na cały ekran
+4. **Ekran główny** (kolorowy; dla czarno-białego patrz 3.4): długie przytrzymanie → dodaj widżet **TxtTest**. Najlepiej na cały ekran
    (mieści się wtedy co najmniej 10 linii).
 5. **Opcje widżetu:**
 
@@ -193,7 +201,7 @@ OSD pod małymi są symbole.
 | exit | 25 dB | 1 – (enter − 0,5) | przelot kończy się, gdy sygnał spadnie do tej wartości |
 | minlap | 5 s | 1–120 | przeloty szybsze niż tyle od ostatniego okrążenia są odrzucane |
 | gain | 30 | stały | wzmocnienie odbiornika |
-| UART | D4, 115200 baud | stały | jedna linia tekstu na wynik |
+| UART | D4 i D5, 115200 baud | stały | D4: linia na wynik, poziom sygnału 10 razy/s (`#V`), ustawienia (`#S`); D5: nowe ustawienia (`SET`) |
 
 `enter`, `exit` i `minlap` ustawia się osobno dla każdego kanału na stronie w telefonie (rozdział 9).
 Pamięta je ESP WiFi i wysyła do ESP RSSI po każdym włączeniu. Zmiany z konsoli ESP RSSI działają do restartu.
@@ -206,10 +214,10 @@ nie wystartowało.
 | Parametr | Wartość | Opis |
 |---|---|---|
 | Sieć Wi-Fi | `LabTimer`, hasło `labtimer1` | własna sieć ESP WiFi, 2,4 GHz, kanał 6 |
-| Strona | http://192.168.4.1 | wybór kanału, baterie, najlepsze okrążenie, 2 i 3 pod rząd, CSV, test |
+| Strona | http://192.168.4.1 | kanał, ranking, baterie, 2 i 3 okrążenia pod rząd, kalibracja, aparatura, CSV, test |
 | Zapis | 4000 zdarzeń w pamięci flash | zostaje po wyłączeniu; wszystkie 4 kanały, także niewybrane |
 | Adres backpacka | wykrywany sam | ESP WiFi pyta urządzenia w swojej sieci o `/config` |
-| UART | D5, 115200 baud | wejście z ESP RSSI |
+| UART | D5 i D4, 115200 baud | D5: wyniki i poziom sygnału z ESP RSSI; D4: ustawienia do niej |
 | Przerwa między tekstami | ok. 0,8–3,2 s, zależnie od długości | nowy tekst przerywałby poprzedni |
 | Ponawianie | aż backpack wróci do sieci | po 3 odpowiedziach z błędem tekst liczony jako nieudany |
 | Kolejka | 16 wiadomości | przy pełnej wypada najstarsza (`dropped`) |
@@ -245,6 +253,14 @@ pozostałych kanałach, naciśnij przycisk „Nowa bateria” po zmianie baterii
 | Czcionka | normalna, mała gdy nie mieści się 10 linii |
 | OSD | patrz rozdział 4 |
 
+### Skrypt LapT (czarno-białe ekrany)
+
+| Parametr | Wartość |
+|---|---|
+| Ekran | kanał i numer okrążenia, ostatni czas, najlepszy (Naj), średnia (Sr), stan OSD |
+| Praca w tle | tak, ekran nie musi być otwarty |
+| OSD | `local OSD = 1` na początku pliku: 0, 1 lub 2 jak w widżecie |
+
 ## 7. Format wiadomości
 
 | Wiadomość | Kiedy | Znaczenie |
@@ -262,8 +278,8 @@ Dwa drony na różnych kanałach liczą się osobno.
 ### ESP RSSI (konsola ramkowa, przez `mp.py`)
 
 Konsola używa ramek (znacznik `A5 5A`, długość, CRC-16), więc zwykły monitor portu jej nie obsłuży.
-Narzędzia `mp.py` nie ma w tym repozytorium. Bez niego ESP RSSI i tak działa normalnie, tylko nie da się
-zmieniać progów w locie.
+Narzędzia `mp.py` nie ma w tym repozytorium. Bez niego ESP RSSI działa normalnie, a progi zmienia się
+na stronie w telefonie (rozdział 9).
 
 ```text
 python mp.py --port COMx console
@@ -342,7 +358,7 @@ Najkrótsze okrążenie ustaw poniżej swojego najlepszego czasu: szybsze przelo
 | `esp32/gate-wifi/` | **ESP WiFi**: UART → własna sieć Wi-Fi → backpack, strona na telefon |
 | `WGRAJ.bat`, `wgrywanie/` | okno do wgrywania obu płytek i backpacka (Windows) |
 | `firmware/esp-rssi/`, `firmware/esp-wifi/` | gotowe programy płytek |
-| `firmware/ESP32C3_…`, `firmware/ESP8285_…` | gotowe pliki backpacka z `POST /text` (TX16S MK3; starszy TX16S) |
-| `lua/SCRIPTS/TELEMETRY/LapT.lua` | to samo dla czarno-białych ekranów (Pocket, Boxer, Zorro, TX12) |
+| `firmware/ESP32C3_…`, `firmware/ESP8285_…` | gotowe pliki backpacka z `POST /text` (lista aparatur w 3.1) |
+| `lua/SCRIPTS/TELEMETRY/LapT.lua` | skrypt EdgeTX: czasy i wysyłanie na OSD dla czarno-białych ekranów (Pocket, Boxer, Zorro, TX12) |
 | `lua/WIDGETS/TxtTest/` | widżet EdgeTX: lista wiadomości, wysyłanie na OSD |
 | `INSTRUKCJA.md` | krok po kroku: wgrywanie, przewody, ustawienia, kalibracja, latanie |
