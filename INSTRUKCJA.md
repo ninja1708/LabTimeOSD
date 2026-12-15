@@ -7,7 +7,8 @@ Wszystko, czego potrzebujesz, jest w tym folderze. Nic nie trzeba programować. 
 |---|---|
 | `WGRAJ.bat` | wgrywa programy do obu płytek (Windows) |
 | `firmware/esp-rssi/`, `firmware/esp-wifi/` | programy płytek, `WGRAJ.bat` bierze je sam |
-| `firmware/ESP8285_TX_Backpack_text.bin` | program backpacka w aparaturze TX16S |
+| `firmware/ESP32C3_TX_Backpack_text.bin` | program backpacka: TX16S **MK3**, TX15, GX12 |
+| `firmware/ESP8285_TX_Backpack_text.bin` | program backpacka: starszy TX16S, Boxer, Zorro, Pocket, TX12, MT12 |
 | `lua/WIDGETS/TxtTest/` | widżet na kartę SD aparatury |
 
 Bramka to dwie płytki XIAO ESP32-**C5**:
@@ -47,11 +48,16 @@ Podłącz też antenę do każdej płytki.
 
 ## 3. Wgraj program backpacka w aparaturze
 
-Backpack to mały moduł Wi-Fi wbudowany w TX16S.
+Backpack to mały moduł Wi-Fi wbudowany w aparaturę z ELRS. Wybierz plik pasujący do swojej:
+
+- **ESP32C3**: RadioMaster TX16S MK3, TX15, GX12,
+- **ESP8285**: starszy TX16S z wewnętrznym ELRS, Boxer, Zorro, Pocket, TX12, MT12.
+
+Jeśli strona backpacka napisze, że plik nie pasuje (*mismatch*), **nie wymuszaj** wgrania, tylko weź drugi.
 
 1. Na radiu: ELRS Lua → WiFi Connectivity → **Enable Backpack WiFi**.
 2. Połącz komputer z siecią backpacka (nazwa zaczyna się od `ExpressLRS TX Backpack`, hasło `expresslrs`).
-3. Otwórz http://10.0.0.1 → **Update** → wybierz `firmware/ESP8285_TX_Backpack_text.bin` i wgraj.
+3. Otwórz http://10.0.0.1 → **Update** → wybierz swój plik z folderu `firmware` i wgraj.
 4. Włącz ESP WiFi. Na stronie backpacka, w części o sieci domowej (*home network*), wybierz `LabTimer`,
    wpisz hasło `labtimer1` i zapisz z połączeniem.
 

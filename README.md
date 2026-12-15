@@ -40,7 +40,7 @@ widżet TxtTest (lista wiadomości) ──(MSP2_SET_TEXT)──> OSD Betaflight
 
 - `esp32/gate-rssi` odbiera 5,8 GHz wbudowanym radiem ESP32-C5, bez modułu RX5808. Folder ma cały
   potrzebny kod i buduje się samodzielnie.
-- Backpack ELRS potrzebuje zmienionego firmware z dodatkiem `POST /text`. Gotowy plik dla TX16S jest w
+- Backpack ELRS potrzebuje zmienionego firmware z dodatkiem `POST /text`. Gotowe pliki są w
   `firmware/`; źródła (fork ExpressLRS Backpack, gałąź `lap-text`) nie są częścią tego repozytorium.
 - Działa tylko z **analogowym** VTX na kanałach Raceband R1, R3, R6, R7.
 - Licencja: CC BY-NC-SA 4.0, tylko użytek niekomercyjny (szczegóły w [LICENSE](LICENSE)).
@@ -51,7 +51,7 @@ widżet TxtTest (lista wiadomości) ──(MSP2_SET_TEXT)──> OSD Betaflight
 
 - 2× Seeed Studio XIAO ESP32-C5 (ESP RSSI i ESP WiFi), np. [Amazon.pl](https://www.amazon.pl/dp/B0HHR52N6C).
   Musi to być wersja **C5**: tylko ona ma radio 5 GHz, którym ESP RSSI odbiera sygnał drona.
-- RadioMaster TX16S (MK3) z EdgeTX i wbudowanym modułem ELRS (backpack ESP8285).
+- RadioMaster TX16S (MK3) z EdgeTX i wbudowanym modułem ELRS (backpack ESP32-C3; starszy TX16S ma ESP8285).
 - Dron z Betaflight, odbiornikiem ELRS i **analogowym** VTX na jednym z kanałów R1, R3, R6, R7.
 - Kabel USB-C do wgrywania (z przesyłaniem danych, nie tylko do ładowania) i 3–4 przewody.
 
@@ -83,9 +83,10 @@ Backpack musi mieć firmware z dodatkiem `/text` (gałąź `lap-text`). Oryginal
 
 - **Przez stronę backpacka:** włącz Wi-Fi backpacka (ELRS Lua → WiFi Connectivity → Enable Backpack
   WiFi), połącz się z jego siecią, otwórz http://10.0.0.1 → Update → wybierz
-  `firmware/ESP8285_TX_Backpack_text.bin`.
+  `firmware/ESP32C3_TX_Backpack_text.bin` (TX16S MK3) albo `firmware/ESP8285_TX_Backpack_text.bin` (starszy
+  TX16S). Przy komunikacie o niezgodności (*mismatch*) nie wymuszaj wgrania.
 - **Albo przez ExpressLRS Configurator** (gdy masz źródła backpacka z gałęzią `lap-text`): zakładka
-  Backpack → Local → ścieżka do folderu backpacka → cel „RadioMaster TX16S Internal 2.4GHz TX”.
+  Backpack → Local → ścieżka do folderu backpacka → cel swojej aparatury, np. „RadioMaster TX16S MK3 Internal TX”.
 
 Powrót do oryginału: ExpressLRS Configurator, oficjalne wydanie Backpacka.
 
@@ -332,6 +333,6 @@ Najkrótsze okrążenie ustaw poniżej swojego najlepszego czasu: szybsze przelo
 | `esp32/gate-wifi/` | **ESP WiFi**: UART → własna sieć Wi-Fi → backpack, strona na telefon |
 | `WGRAJ.bat`, `wgrywanie/` | okno do wgrywania obu płytek (Windows) |
 | `firmware/esp-rssi/`, `firmware/esp-wifi/` | gotowe programy płytek |
-| `firmware/ESP8285_…` | gotowy plik backpacka z `POST /text` dla TX16S (ESP8285) |
+| `firmware/ESP32C3_…`, `firmware/ESP8285_…` | gotowe pliki backpacka z `POST /text` (TX16S MK3; starszy TX16S) |
 | `lua/WIDGETS/TxtTest/` | widżet EdgeTX: lista wiadomości, wysyłanie na OSD |
 | `INSTRUKCJA.md` | krok po kroku: wgrywanie, przewody, ustawienia, kalibracja, latanie |
