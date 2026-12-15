@@ -1,0 +1,4 @@
+# Windows scripts keep CRLF, also in the ZIP from GitHub
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.bin binary
