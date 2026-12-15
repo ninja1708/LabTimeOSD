@@ -1,0 +1,18 @@
+# Separate git repo: ExpressLRS Backpack with the /text change (branch lap-text)
+backpack/
+
+# PlatformIO / ESP-IDF build output and generated configs
+.pio/
+build/
+sdkconfig.*
+!sdkconfig.defaults
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# Machine-local settings
+**/.vscode/settings.json
+.claude/
