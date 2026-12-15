@@ -34,6 +34,7 @@ widżet TxtTest (lista wiadomości) ──(MSP2_SET_TEXT)──> OSD Betaflight
 | ESP WiFi → backpack → ekran aparatury | sprawdzone na sprzęcie |
 | Wysyłanie z widżetu na OSD (`MSP2_SET_TEXT`) | sprawdzone na dronie |
 | Strona: kalibracja i obliczenia | przebieg sprawdzony w symulacji; dokładność progu zależy od toru |
+| Przycisk „Wgraj backpack” i wybór aparatury na stronie | sprawdzone w symulacji, **niesprawdzone na aparaturze** |
 | Kilka telefonów i kilka dronów naraz | niesprawdzone |
 
 **Informacje:**
@@ -81,6 +82,8 @@ podłączaniu.
 
 Backpack musi mieć firmware z dodatkiem `/text` (gałąź `lap-text`). Oryginalny go nie ma.
 
+- **Programem `WGRAJ.bat`** (Windows): przycisk „Wgraj backpack”, krok po kroku w
+  [INSTRUKCJI, rozdział 3](INSTRUKCJA.md#3-wgraj-program-backpacka-w-aparaturze). Ustawia też sieć z 3.3.
 - **Przez stronę backpacka:** włącz Wi-Fi backpacka (ELRS Lua → WiFi Connectivity → Enable Backpack
   WiFi), połącz się z jego siecią, otwórz http://10.0.0.1 → Update → wybierz
   `firmware/ESP32C3_TX_Backpack_text.bin` (TX16S MK3) albo `firmware/ESP8285_TX_Backpack_text.bin` (starszy
@@ -132,8 +135,8 @@ Najwygodniej podłączać po jednej płytce, wtedy nie da się ich pomylić. Pł
    „Aparatura połączona”.
 
 Kolejność włączania jest dowolna. Backpack, który nie znajdzie sieci, tworzy własną; ESP WiFi po 15 s
-wchodzi do niej i każe mu przejść do `LabTimer`. Szuka tylko sieci o nazwie wpisanej w
-`kBackpackSsid` (`esp32/gate-wifi/src/main.cpp`): przy innej aparaturze wpisz tam jej nazwę.
+wchodzi do niej i każe mu przejść do `LabTimer`. Robi to tylko z aparaturą wybraną na stronie w części
+„Aparatura” (albo komendą `radio NAZWA`), żeby nie ruszać cudzych. Bez wyboru włączaj bramkę przed radiem.
 
 ### 3.4 Widżet na kartę SD
 
@@ -282,6 +285,7 @@ pio device monitor -b 115200 --port COMy
 | `line R3 L2 23.41 B22.90` | udaje linię z ESP RSSI (wynik się zapisuje) |
 | `gate R1 33.5 5` | zapisuje próg (dB) i najkrótsze okrążenie (s) kanału, jak strona |
 | `pins` | sprawdza przewody: przy dobrym połączeniu D4 = 1 i D5 = 1, reszta 0 |
+| `radio NAZWA` | sieć backpacka, do którego bramka może wejść; bez nazwy: żadna |
 | `new` / `clear` | nowa bateria / usunięcie wszystkich czasów |
 
 ## 9. Kalibracja czułości z telefonu
@@ -312,7 +316,7 @@ Najkrótsze okrążenie ustaw poniżej swojego najlepszego czasu: szybsze przelo
 
 | Objaw | Co sprawdzić |
 |---|---|
-| Brak `READY`, strona: „Nie widzę aparatury” | Wi-Fi backpacka włączone? `kBackpackSsid` zgodne z jego siecią? Poczekaj ok. 30 s; nazwa sieci i hasło jak w 3.3 |
+| Brak `READY`, strona: „Nie widzę aparatury” | Wi-Fi backpacka włączone? Aparatura wybrana na stronie w części „Aparatura”? Poczekaj ok. 30 s; nazwa sieci i hasło jak w 3.3 |
 | `status` ESP WiFi: 0 linii z ESP RSSI | przewód D4→D5 i GND; ESP RSSI ma zasilanie i świeci dioda |
 | Widżet: „Czekam na tekst”, ramki 0 | HT Enable = On, HT Start Channel = EdgeTX, Trainer = Master/CRSF, backpack z firmware lap-text |
 | Widżet: rosną `bledne` | Trainer musi być Master/CRSF; kanały trenera nie mogą być nadpisywane przez inne źródło |
@@ -331,7 +335,7 @@ Najkrótsze okrążenie ustaw poniżej swojego najlepszego czasu: szybsze przelo
 |---|---|
 | `esp32/gate-rssi/` | **ESP RSSI**: skaner R1/R3/R6/R7, wykrywanie przelotów, czasy, wyjście UART |
 | `esp32/gate-wifi/` | **ESP WiFi**: UART → własna sieć Wi-Fi → backpack, strona na telefon |
-| `WGRAJ.bat`, `wgrywanie/` | okno do wgrywania obu płytek (Windows) |
+| `WGRAJ.bat`, `wgrywanie/` | okno do wgrywania obu płytek i backpacka (Windows) |
 | `firmware/esp-rssi/`, `firmware/esp-wifi/` | gotowe programy płytek |
 | `firmware/ESP32C3_…`, `firmware/ESP8285_…` | gotowe pliki backpacka z `POST /text` (TX16S MK3; starszy TX16S) |
 | `lua/WIDGETS/TxtTest/` | widżet EdgeTX: lista wiadomości, wysyłanie na OSD |

@@ -40,6 +40,8 @@ static const char kPage[] = R"HTML(<!DOCTYPE html>
  #fill{height:100%;width:0;background:#47a}
  #fill.over{background:#6e9}
  #mark{position:absolute;top:0;bottom:0;width:3px;background:#fc3}
+ #radioBox button{width:100%;margin:6px 0}
+ #radioBox select{width:100%}
  #calBox button{width:100%;margin:6px 0}
  #calBox label{display:grid;grid-template-columns:1fr 110px;align-items:center;gap:8px;margin:10px 0}
  #calBox ol{padding-left:22px}
@@ -85,6 +87,14 @@ static const char kPage[] = R"HTML(<!DOCTYPE html>
 <p id="calMsg" role="status"></p>
 <p class="m" id="calState"></p>
 <p class="m">Każdy kanał ma własny próg. Przeloty w czasie pomiaru nie liczą się jako okrążenia.</p>
+</details>
+
+<details id="radioBox"><summary>Aparatura</summary>
+<p class="m">Wybierz raz swoją aparaturę. Bramka przywoła ją wtedy sama, także gdy radio włączysz pierwsze. Cudzych nie rusza.</p>
+<p><label>Sieć backpacka<select id="radio"></select></label></p>
+<button id="scan">Szukaj aparatur</button>
+<p class="m">Szukanie widzi tylko backpack, który ma teraz własną sieć: wyłącz bramkę, włącz radio, odczekaj minutę i włącz bramkę. Dopóki szukasz, strona może na chwilę stracić połączenie.</p>
+<p class="m" id="radioMsg" role="status"></p>
 </details>
 
 <details><summary>OSD, test i dane</summary>
@@ -187,6 +197,30 @@ $("new").onclick = () => act("/battery", {c: shown});
 $("osd").onchange = async () => { const c = $("osd").value; $("osd").blur(); await act("/osd", {c}); };
 $("clear").onclick = () => { if (confirm("Usunąć wszystkie czasy ze wszystkich kanałów? Tego nie da się cofnąć.")) act("/clear"); };
 $("f").onsubmit = async e => { e.preventDefault(); if (await act("/send", {t: $("t").value})) $("msg").textContent = "W kolejce do wysłania"; };
+// ---- the radio whose backpack the gate may fetch ----
+function showRadio(r) {
+  const names = [...new Set([r.name, ...r.found])].filter(Boolean), s = $("radio");
+  s.replaceChildren(new Option("nie wybrano", ""), ...names.map(n => new Option(n, n)));
+  s.value = r.name;
+  $("scan").disabled = r.scanning;
+  if (r.scanning) $("radioMsg").textContent = "Szukam…";
+  else if (r.scanned) $("radioMsg").textContent = r.found.length ? "Znalezione: " + r.found.length + ". Wybierz swoją z listy." : "Nie widzę żadnego backpacka z własną siecią.";
+}
+async function radios(scan) {
+  try {
+    const r = await (await fetch("/radios" + (scan ? "?scan=1" : ""), {signal: AbortSignal.timeout(6000)})).json();
+    showRadio(r);
+    if (r.scanning) setTimeout(radios, 1500);
+  } catch (e) { $("radioMsg").textContent = "Brak połączenia, próbuję dalej…"; if ($("radioBox").open) setTimeout(radios, 2000); }
+}
+$("radioBox").ontoggle = () => { if ($("radioBox").open) radios(); };
+$("scan").onclick = () => radios(true);
+$("radio").onchange = async () => {
+  try {
+    const r = await fetch("/radio", {method: "POST", body: new URLSearchParams({n: $("radio").value})});
+    $("radioMsg").textContent = r.ok ? "Zapisane" : await r.text();
+  } catch (e) { $("radioMsg").textContent = "Brak połączenia z bramką"; }
+};
 // ---- calibration: polled only while its section is open ----
 let calCh = null, calEdited = false, calWas = 0;
 const db = x => x <= -990 ? null : (x / 10).toFixed(1);

@@ -5,10 +5,10 @@ Wszystko, czego potrzebujesz, jest w tym folderze. Nic nie trzeba programować. 
 
 | Plik | Do czego |
 |---|---|
-| `WGRAJ.bat` | wgrywa programy do obu płytek (Windows) |
+| `WGRAJ.bat` | wgrywa programy do obu płytek i do backpacka aparatury (Windows) |
 | `firmware/esp-rssi/`, `firmware/esp-wifi/` | programy płytek, `WGRAJ.bat` bierze je sam |
-| `firmware/ESP32C3_TX_Backpack_text.bin` | program backpacka: TX16S **MK3**, TX15, GX12 |
-| `firmware/ESP8285_TX_Backpack_text.bin` | program backpacka: starszy TX16S, Boxer, Zorro, Pocket, TX12, MT12 |
+| `firmware/ESP32C3_TX_Backpack_text.bin` | program backpacka: TX16S **MK3**, TX15 |
+| `firmware/ESP8285_TX_Backpack_text.bin` | program backpacka: starszy TX16S z wewnętrznym ELRS |
 | `lua/WIDGETS/TxtTest/` | widżet na kartę SD aparatury |
 
 Bramka to dwie płytki XIAO ESP32-**C5**:
@@ -48,22 +48,21 @@ Podłącz też antenę do każdej płytki.
 
 ## 3. Wgraj program backpacka w aparaturze
 
-Backpack to mały moduł Wi-Fi wbudowany w aparaturę z ELRS. Wybierz plik pasujący do swojej:
-
-- **ESP32C3**: RadioMaster TX16S MK3, TX15, GX12,
-- **ESP8285**: starszy TX16S z wewnętrznym ELRS, Boxer, Zorro, Pocket, TX12, MT12.
-
-Jeśli strona backpacka napisze, że plik nie pasuje (*mismatch*), **nie wymuszaj** wgrania, tylko weź drugi.
+Backpack to mały moduł Wi-Fi wbudowany w aparaturę z ELRS. Robi się to przez Wi-Fi, bez kabla. Wyłącz na
+ten czas bramkę.
 
 1. Na radiu: ELRS Lua → WiFi Connectivity → **Enable Backpack WiFi**.
-2. Połącz komputer z siecią backpacka (nazwa zaczyna się od `ExpressLRS TX Backpack`, hasło `expresslrs`).
-3. Otwórz http://10.0.0.1 → **Update** → wybierz swój plik z folderu `firmware` i wgraj.
-4. Włącz ESP WiFi. Na stronie backpacka, w części o sieci domowej (*home network*), wybierz `LabTimer`,
-   wpisz hasło `labtimer1` i zapisz z połączeniem.
+2. Połącz komputer z siecią `ExpressLRS TX Backpack` (hasło `expresslrs`). Nie ma ona internetu, to
+   normalne.
+3. Uruchom `WGRAJ.bat` i naciśnij **„Wgraj backpack”**. Potwierdź nazwę swojej aparatury. Nie wyłączaj radia,
+   aż zobaczysz „Program wgrany”.
+4. Poczekaj 20 s, powtórz punkty 1 i 2 i naciśnij **„Wgraj backpack” drugi raz**. Teraz backpack dostaje
+   sieć `LabTimer`. Ma się pojawić „Gotowe!”.
 
-Gotowy program ESP WiFi sam przywołuje backpack tylko jednej aparatury (`ExpressLRS TX Backpack CD0CBD`).
-Przy innej **zawsze włączaj bramkę przed aparaturą**, albo zmień nazwę w kodzie
-([README, rozdział 3.3](README.md#33-backpack-w-sieci-esp-wifi-raz)).
+Program sam dobiera plik do aparatury, a backpack odrzuca niepasujący. Potrzebne są ELRS z backpackiem,
+EdgeTX i **kolorowy ekran**: na Boxerze, Zorro, Pockecie czy TX12 widżet nie zadziała.
+
+Powrót do oryginału: ExpressLRS Configurator, oficjalne wydanie Backpacka.
 
 ## 4. Ustaw aparaturę
 
@@ -98,7 +97,10 @@ Ustaw napisy na podglądzie i kliknij **Zapisz**.
 6. Na dole strony otwórz „OSD, test i dane” i ustaw **kanał na OSD** na kanał swojego drona.
 7. W tym samym miejscu wpisz `TEST` i naciśnij „Wyślij”. Napis powinien pojawić się na aparaturze,
    a przy podłączonym dronie także na OSD.
-8. Zrób kalibrację (rozdział 7).
+8. Wybierz swoją aparaturę, żeby bramka łączyła się z nią także wtedy, gdy radio włączysz pierwsze:
+   wyłącz bramkę, odczekaj minutę przy włączonym radiu, włącz bramkę. Na stronie otwórz **„Aparatura”**,
+   naciśnij „Szukaj aparatur” i wybierz swoją z listy. Do tego czasu włączaj bramkę przed radiem.
+9. Zrób kalibrację (rozdział 7).
 
 ## 7. Kalibracja
 

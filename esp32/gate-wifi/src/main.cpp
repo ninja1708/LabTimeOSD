@@ -15,8 +15,8 @@
 // device that gets an address here is asked for /config, and the one that
 // answers like an ELRS backpack is it. "READY" goes out once it is found.
 // A backpack that was on before this board has opened its own network and
-// stays there: after 15 s without it this board visits that network
-// (kBackpackSsid) and tells it to join ours.
+// stays there: after 15 s without it this board visits that network and tells
+// it to join ours. Its name is picked on the page; without one none is visited.
 //
 // Gate sensitivity (calib.h): set per channel on the page, kept here and sent
 // to ESP RSSI on D4, which repeats it back.
@@ -51,8 +51,9 @@ constexpr int kBaud = 115200;
 const char* kSsid = "LabTimer";
 const char* kWifiPass = "labtimer1";   // 8 characters or more
 constexpr int kChannel = 6;
-// The backpack's own network. The exact name: no one else's backpack is touched.
-const char* kBackpackSsid = "ExpressLRS TX Backpack CD0CBD";
+// The backpack's own network starts with this. Only the one picked on the page
+// is visited: no one else's backpack is touched.
+const char* kBackpackPrefix = "ExpressLRS TX Backpack";
 const char* kBackpackPass = "expresslrs";
 const char* kBackpackHost = "10.0.0.1";
 
@@ -103,13 +104,55 @@ void findBackpack() {
 
 // Fetches the backpack from its own network. The first try only tells it to
 // join its saved home network, later ones also save ours as that network.
-uint32_t fetchTries = 0;
+SemaphoreHandle_t radioLock;       // guards the two below: loop() and the sender task
+char radioName[33] = "";           // the picked network, "" for none
+String radiosFound;                // the last scan, as a JSON list
+volatile bool scanWanted = false, scanned = false;
+
+String jsonText(const char* s) {
+    String out = "\"";
+    for (; *s; ++s) {
+        if (*s == '"' || *s == '\\') out += '\\';
+        if ((unsigned char)*s >= 32) out += *s;
+    }
+    return out + "\"";
+}
+
+// Backpacks that have their own network on right now.
+void scanRadios() {
+    WiFi.mode(WIFI_AP_STA);
+    int n = WiFi.scanNetworks(false, false, false, 120);
+    String list;
+    for (int i = 0; i < n; ++i) {
+        String name = WiFi.SSID(i);
+        if (!name.startsWith(kBackpackPrefix) || name.length() > 32) continue;
+        String item = jsonText(name.c_str());
+        if (list.indexOf(item) < 0) list += (list.length() ? "," : "") + item;
+    }
+    WiFi.scanDelete();
+    WiFi.mode(WIFI_AP);
+    xSemaphoreTake(radioLock, portMAX_DELAY);
+    radiosFound = list;
+    xSemaphoreGive(radioLock);
+    scanned = true;
+    scanWanted = false;
+}
+
+volatile uint32_t fetchTries = 0;
 char fetchResult[48] = "not needed";
 
 void fetchBackpack() {
-    ++fetchTries;
+    char name[33];
+    xSemaphoreTake(radioLock, portMAX_DELAY);
+    strlcpy(name, radioName, sizeof name);
+    xSemaphoreGive(radioLock);
+    if (!name[0]) {
+        strlcpy(fetchResult, "no radio picked on the page", sizeof fetchResult);
+        return;
+    }
+    fetchTries = fetchTries + 1;
     WiFi.mode(WIFI_AP_STA);
-    WiFi.begin(kBackpackSsid, kBackpackPass);
+    WiFi.begin(name, kBackpackPass);
     for (int i = 0; i < 80 && WiFi.status() != WL_CONNECTED; ++i) vTaskDelay(pdMS_TO_TICKS(100));
     if (WiFi.status() != WL_CONNECTED) {
         strlcpy(fetchResult, "its own network not found", sizeof fetchResult);
@@ -186,6 +229,7 @@ void senderTask(void*) {
     int refused = 0;
     uint32_t missingSince = millis();
     for (;;) {
+        if (scanWanted) scanRadios();
         if (!backpackIp) {
             findBackpack();
             if (!backpackIp) {
@@ -419,15 +463,6 @@ void readLines() {
 // ---- web page ----------------------------------------------------------------------------
 WebServer web(80);
 
-String jsonText(const char* s) {
-    String out = "\"";
-    for (; *s; ++s) {
-        if (*s == '"' || *s == '\\') out += '\\';
-        if ((unsigned char)*s >= 32) out += *s;
-    }
-    return out + "\"";
-}
-
 // The channel a request is about: its argument c, or -1.
 int channelArg() {
     String c = web.arg("c");
@@ -524,6 +559,30 @@ void webMeasure() {
     web.send(200, "text/plain", "ok");
 }
 
+bool setRadio(const String& name) {
+    if (name.length() > 32 || (name.length() && !name.startsWith(kBackpackPrefix))) return false;
+    xSemaphoreTake(radioLock, portMAX_DELAY);
+    strlcpy(radioName, name.c_str(), sizeof radioName);
+    xSemaphoreGive(radioLock);
+    fetchTries = 0;
+    prefs.putString("radio", name);
+    return true;
+}
+
+void sendRadios() {
+    if (web.hasArg("scan")) scanned = false, scanWanted = true;
+    xSemaphoreTake(radioLock, portMAX_DELAY);
+    String j = "{\"name\":" + jsonText(radioName) + ",\"found\":[" + radiosFound + "]";
+    xSemaphoreGive(radioLock);
+    j += ",\"scanning\":" + String(scanWanted ? "true" : "false") + ",\"scanned\":" + String(scanned ? "true" : "false") + "}";
+    web.send(200, "application/json", j);
+}
+
+void webRadio() {
+    if (!setRadio(web.arg("n"))) return web.send(400, "text/plain", "zła nazwa");
+    web.send(200, "text/plain", "ok");
+}
+
 void webBattery() {
     int c = channelArg();
     if (c < 0) return web.send(400, "text/plain", "zły kanał");
@@ -589,7 +648,7 @@ void status() {
     Serial.printf("Wi-Fi \"%s\" at %s, %d device(s) | backpack %s (found %lu times)\n", kSsid,
                   WiFi.softAPIP().toString().c_str(), WiFi.softAPgetStationNum(),
                   ip ? IPAddress(ip).toString().c_str() : "NOT FOUND", (unsigned long)timesFound);
-    Serial.printf("fetched from its own network: %lu tries, %s\n", (unsigned long)fetchTries, fetchResult);
+    Serial.printf("its own network: \"%s\", fetched %lu times, %s\n", radioName, (unsigned long)fetchTries, fetchResult);
     Serial.printf("sent %lu, failed %lu, dropped %lu, waiting %u, last reply: %s\n", (unsigned long)sentOk,
                   (unsigned long)sentFail, (unsigned long)dropped, (unsigned)uxQueueMessagesWaiting(outbox), lastReply);
 }
@@ -602,6 +661,12 @@ void command(String l) {
         if (t.length()) return post(t.c_str());
     }
     if (l.startsWith("line ")) return onGateLine(l.substring(5).c_str());
+    if (l.startsWith("radio")) {   // the backpack's own network; without a name: none
+        String n = l.substring(5);
+        n.trim();
+        Serial.println(setRadio(n) ? "saved" : "NOT SAVED: the name starts with \"ExpressLRS TX Backpack\"");
+        return;
+    }
     if (l.startsWith("gate ")) {   // as the page does: channel name, threshold dB, shortest lap s
         char name[4] = "";
         float enter = 0, minLap = 0;
@@ -616,7 +681,7 @@ void command(String l) {
     if (l == "pins") return showPins();
     if (l == "clear") return clearLaps();
     if (l == "status" || l.isEmpty()) return status();
-    Serial.println("status | send TEXT | line TEXT | gate R1 DB MINLAP | pins | new | clear");
+    Serial.println("status | send TEXT | line TEXT | gate R1 DB MINLAP | radio NAME | pins | new | clear");
 }
 
 }  // namespace
@@ -625,7 +690,9 @@ void setup() {
     Serial.begin(115200);
     startUart();
     outbox = xQueueCreate(16, sizeof(Msg));
+    radioLock = xSemaphoreCreateMutex();
     prefs.begin("labtimer");
+    strlcpy(radioName, prefs.getString("radio", "").c_str(), sizeof radioName);
     osdChannel = constrain(prefs.getInt("channel", osdChannel), 0, battery::kCh - 1);
     loadLaps();
     loadSettings();
@@ -642,6 +709,8 @@ void setup() {
     web.on("/state", HTTP_GET, sendState);
     web.on("/send", HTTP_POST, webSend);
     web.on("/osd", HTTP_POST, webOsd);
+    web.on("/radios", HTTP_GET, sendRadios);
+    web.on("/radio", HTTP_POST, webRadio);
     web.on("/cal", HTTP_GET, sendCal);
     web.on("/cal", HTTP_POST, webCal);
     web.on("/measure", HTTP_POST, webMeasure);
