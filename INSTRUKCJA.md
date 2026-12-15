@@ -8,8 +8,9 @@ Wszystko, czego potrzebujesz, jest w tym folderze. Nic nie trzeba programować. 
 | `WGRAJ.bat` | wgrywa programy do obu płytek i do backpacka aparatury (Windows) |
 | `firmware/esp-rssi/`, `firmware/esp-wifi/` | programy płytek, `WGRAJ.bat` bierze je sam |
 | `firmware/ESP32C3_TX_Backpack_text.bin` | program backpacka: TX16S **MK3**, TX15 |
-| `firmware/ESP8285_TX_Backpack_text.bin` | program backpacka: starszy TX16S z wewnętrznym ELRS |
-| `lua/WIDGETS/TxtTest/` | widżet na kartę SD aparatury |
+| `firmware/ESP8285_TX_Backpack_text.bin` | program backpacka: Pocket, Boxer, Zorro, TX12, starszy TX16S (z wewnętrznym ELRS) |
+| `lua/WIDGETS/TxtTest/` | widżet na kartę SD: aparatury z **kolorowym** ekranem (TX16S, TX15) |
+| `lua/SCRIPTS/TELEMETRY/LapT.lua` | skrypt na kartę SD: aparatury z **czarno-białym** ekranem (Pocket, Boxer, Zorro, TX12) |
 
 Bramka to dwie płytki XIAO ESP32-**C5**:
 
@@ -59,22 +60,27 @@ ten czas bramkę.
 4. Poczekaj 20 s, powtórz punkty 1 i 2 i naciśnij **„Wgraj backpack” drugi raz**. Teraz backpack dostaje
    sieć `LabTimer`. Ma się pojawić „Gotowe!”.
 
-Program sam dobiera plik do aparatury, a backpack odrzuca niepasujący. Potrzebne są ELRS z backpackiem,
-EdgeTX i **kolorowy ekran**: na Boxerze, Zorro, Pockecie czy TX12 widżet nie zadziała.
+Program sam dobiera plik do aparatury, a backpack odrzuca niepasujący. Potrzebne są ELRS z backpackiem
+i EdgeTX.
 
 Powrót do oryginału: ExpressLRS Configurator, oficjalne wydanie Backpacka.
 
 ## 4. Ustaw aparaturę
 
-1. Skopiuj folder `lua/WIDGETS` na kartę SD aparatury. Ma powstać plik `/WIDGETS/TxtTest/main.lua`.
-   Uruchom radio ponownie.
+1. Skopiuj na kartę SD plik pasujący do ekranu i uruchom radio ponownie:
+   - ekran kolorowy: folder `lua/WIDGETS`, ma powstać `/WIDGETS/TxtTest/main.lua`,
+   - ekran czarno-biały: folder `lua/SCRIPTS`, ma powstać `/SCRIPTS/TELEMETRY/LapT.lua`.
 2. ELRS Lua → **Backpack**: HT Enable = **On**, HT Start Channel = **EdgeTX**, Telemetry = **WiFi**.
 3. ELRS Lua → **Telem Ratio**: **1:4**. Potem wyjdź z menu ELRS.
 4. Model → **Trainer**: **Master/CRSF**.
-5. Ekran główny: przytrzymaj długo, dodaj widżet **TxtTest**, najlepiej na cały ekran. W jego opcjach
-   ustaw **OSD = 1**.
+5. Pokaż czasy na ekranie:
+   - **kolorowy:** na ekranie głównym przytrzymaj długo i dodaj widżet **TxtTest**, najlepiej na cały ekran.
+     W jego opcjach ustaw **OSD = 1**. Na dole powinno być `OSD v6`.
+   - **czarno-biały:** Model → **Display** → Screen 1 = **Script**, wybierz **LapT**. Potem na ekranie głównym
+     otwórz ekran telemetrii (przycisk TELE albo przytrzymaj PAGE). Zobaczysz `LapT v1` i „Czekam na bramke”.
 
-Na dole widżetu powinno być `OSD v6`.
+Skrypt LapT działa też w tle, więc nie musisz mieć go otwartego. Pokazuje ostatni czas, najlepszy (Naj),
+średnią (Sr) i na dole stan OSD.
 
 ## 5. Ustaw OSD drona
 
@@ -150,6 +156,7 @@ Napis pojawia się z opóźnieniem kilku sekund. Nie wpływa to na zmierzony cza
 
 - Każda osoba lata na innym kanale (R1, R3, R6, R7) i wybiera go na swoim telefonie.
 - Do sieci może wejść 7 telefonów.
+- Bramka wysyła czasy tylko do **jednej** aparatury naraz.
 - Na OSD i aparaturę idzie tylko **jeden** kanał, wspólny dla wszystkich: „OSD, test i dane”.
 - „Usuń wszystkie czasy” kasuje wyniki **wszystkich** kanałów. Najpierw pobierz plik CSV.
 
@@ -164,7 +171,7 @@ Napis pojawia się z opóźnieniem kilku sekund. Nie wpływa to na zmierzony cza
 | Strona: „Brak danych z ESP RSSI” | zasilanie ESP RSSI, przewód RSSI D4 → WiFi D5, GND |
 | Strona: „Bramka nie potwierdziła ustawień” | przewód WiFi D4 → RSSI D5 |
 | Strona: „Nie widzę aparatury” | włącz radio, poczekaj minutę, sprawdź Wi-Fi backpacka |
-| Czasy są na stronie, ale nie na OSD | sprawdź kanał na OSD i linię `OSD v6:` na dole widżetu |
-| Widżet: „brak odpowiedzi” | ELRS Lua → Telem Ratio 1:4, zamknij menu ELRS |
+| Czasy są na stronie, ale nie na OSD | sprawdź kanał na OSD i linię `OSD` na dole widżetu albo skryptu |
+| Widżet: „brak odpowiedzi”, skrypt: „cisza, Telem Ratio?” | ELRS Lua → Telem Ratio 1:4, zamknij menu ELRS |
 
 Więcej w [README, rozdział „Problemy”](README.md#11-problemy).

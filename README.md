@@ -35,6 +35,7 @@ widżet TxtTest (lista wiadomości) ──(MSP2_SET_TEXT)──> OSD Betaflight
 | Wysyłanie z widżetu na OSD (`MSP2_SET_TEXT`) | sprawdzone na dronie |
 | Strona: kalibracja i obliczenia | przebieg sprawdzony w symulacji; dokładność progu zależy od toru |
 | Przycisk „Wgraj backpack” i wybór aparatury na stronie | sprawdzone w symulacji, **niesprawdzone na aparaturze** |
+| Skrypt LapT na czarno-białe ekrany | sprawdzony w symulacji, **niesprawdzony na aparaturze** |
 | Kilka telefonów i kilka dronów naraz | niesprawdzone |
 
 **Informacje:**
@@ -138,9 +139,13 @@ Kolejność włączania jest dowolna. Backpack, który nie znajdzie sieci, tworz
 wchodzi do niej i każe mu przejść do `LabTimer`. Robi to tylko z aparaturą wybraną na stronie w części
 „Aparatura” (albo komendą `radio NAZWA`), żeby nie ruszać cudzych. Bez wyboru włączaj bramkę przed radiem.
 
-### 3.4 Widżet na kartę SD
+### 3.4 Widżet albo skrypt na kartę SD
 
-Skopiuj folder `lua/WIDGETS` na kartę SD aparatury. Wyjdzie `/WIDGETS/TxtTest/main.lua`.
+Aparatury z czarno-białym ekranem (Pocket, Boxer, Zorro, TX12): skopiuj folder `lua/SCRIPTS`. Wyjdzie
+`/SCRIPTS/TELEMETRY/LapT.lua`. Włącza się go w Model → Display → Screen 1 = Script. Wysyła na OSD to samo co
+widżet; tryb OSD (0/1/2) zmienia się na początku pliku.
+
+Aparatury z kolorowym ekranem: skopiuj folder `lua/WIDGETS` na kartę SD aparatury. Wyjdzie `/WIDGETS/TxtTest/main.lua`.
 
 ## 4. Ustawienia aparatury (EdgeTX)
 
@@ -338,5 +343,6 @@ Najkrótsze okrążenie ustaw poniżej swojego najlepszego czasu: szybsze przelo
 | `WGRAJ.bat`, `wgrywanie/` | okno do wgrywania obu płytek i backpacka (Windows) |
 | `firmware/esp-rssi/`, `firmware/esp-wifi/` | gotowe programy płytek |
 | `firmware/ESP32C3_…`, `firmware/ESP8285_…` | gotowe pliki backpacka z `POST /text` (TX16S MK3; starszy TX16S) |
+| `lua/SCRIPTS/TELEMETRY/LapT.lua` | to samo dla czarno-białych ekranów (Pocket, Boxer, Zorro, TX12) |
 | `lua/WIDGETS/TxtTest/` | widżet EdgeTX: lista wiadomości, wysyłanie na OSD |
 | `INSTRUKCJA.md` | krok po kroku: wgrywanie, przewody, ustawienia, kalibracja, latanie |
