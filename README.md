@@ -50,7 +50,8 @@ widżet TxtTest albo skrypt LapT ──(MSP2_SET_TEXT)──> OSD Betaflight
 - Backpack ELRS potrzebuje zmienionego firmware z dodatkiem `POST /text`. Gotowe pliki są w
   `firmware/`; źródła (fork ExpressLRS Backpack, gałąź `lap-text`) nie są częścią tego repozytorium.
 - Działa tylko z **analogowym** VTX na kanałach Raceband R1, R3, R6, R7.
-- Licencja: CC BY-NC-SA 4.0, tylko użytek niekomercyjny (szczegóły w [LICENSE](LICENSE)).
+- Licencja: CC BY-NC-SA 4.0, tylko użytek niekomercyjny. Firmware ESP RSSI bazuje na FPVGate C5MK
+  (Louis Hitchcock), a pliki backpacka są na licencji GPL-3.0. Szczegóły w [LICENSE](LICENSE).
 
 ---
 

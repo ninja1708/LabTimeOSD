@@ -1,12 +1,45 @@
-FPVGate C5MK
-Copyright (c) 2026 Louis Hitchcock. All rights reserved except as granted below.
+LabTimeOSD
+Copyright (c) 2026 ninja1708 (https://github.com/ninja1708)
+Parts copyright (c) 2026 Louis Hitchcock (FPVGate C5MK), see section 2.
+All rights reserved except as granted below.
 
-1. NON-COMMERCIAL LICENCE: CC BY-NC-SA 4.0
+1. WHAT IS LABTIMEOSD'S OWN
+---------------------------
+
+Copyright (c) 2026 ninja1708:
+  - esp32/gate-wifi/: the ESP WiFi firmware, its web page, the lap storage and
+    the calibration;
+  - lua/: the EdgeTX widget and the telemetry script;
+  - WGRAJ.bat and wgrywanie/: the flashing program;
+  - README.md and INSTRUKCJA.md;
+  - the changes and additions made in esp32/gate-rssi/ (listed in section 2).
+
+2. WHAT COMES FROM FPVGATE C5MK
+-------------------------------
+
+The ESP RSSI firmware (esp32/gate-rssi/) is based on FPVGate C5MK,
+Copyright (c) 2026 Louis Hitchcock, used under CC BY-NC-SA 4.0.
+
+Taken over unchanged or with small changes:
+  - check_sram.py, partitions.csv, sdkconfig.defaults;
+  - in src/: dump, frame, link, meter, radio, reset.h and status_led.
+
+Based on C5MK and changed for LabTimeOSD:
+  - platformio.ini and the CMakeLists.txt files;
+  - src/main.cpp, src/laps.cpp and src/laps.h.
+
+Main changes: lap detection at a fixed signal level set for each channel,
+scanning of the channels R1, R3, R6 and R7, and a serial link that sends laps
+and signal levels to the ESP WiFi board and receives settings from it.
+
+Louis Hitchcock did not take part in LabTimeOSD and does not endorse it.
+
+3. NON-COMMERCIAL LICENCE: CC BY-NC-SA 4.0
 ------------------------------------------
 
-This work is licensed under the Creative Commons
-Attribution-NonCommercial-ShareAlike 4.0 International Licence (CC BY-NC-SA 4.0),
-the same licence as FPVGate.
+Both the parts in section 1 and the parts in section 2 are licensed under the
+Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International Licence
+(CC BY-NC-SA 4.0). Section 5 lists what this licence does not cover.
 
 You are free to:
   - Share: copy and redistribute the material in any medium or format.
@@ -14,7 +47,8 @@ You are free to:
 
 Under the following terms:
   - Attribution: give appropriate credit, link to the licence, and say if you
-    made changes.
+    made changes. Credit LabTimeOSD (ninja1708) and, for esp32/gate-rssi/ and
+    its firmware, also FPVGate C5MK (Louis Hitchcock).
   - NonCommercial: you may not use the material for commercial purposes.
   - ShareAlike: if you remix, transform or build upon the material, you must
     distribute your contributions under the same licence as the original.
@@ -23,44 +57,40 @@ Under the following terms:
 
 Full legal code: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
 
-2. COMMERCIAL LICENCE
----------------------
+4. COMMERCIAL USE
+-----------------
 
 Commercial use is not allowed under the licence above. That includes, for
-example:
-  - selling hardware that runs this firmware, or selling the firmware itself;
-  - including it in a product, kit or service that is sold;
-  - using it to run a paid timing or other commercial service.
+example, selling hardware that runs this firmware, including it in a product,
+kit or service that is sold, or using it to run a paid timing service.
 
-A commercial licence is available separately from the copyright holder,
-Louis Hitchcock. Terms are agreed case by case. To ask, email
-louishitchcock@gmail.com.
+It needs separate permission from the copyright holder of each part used:
+  - the parts in section 1: ninja1708, through
+    https://github.com/ninja1708/LabTimeOSD/issues;
+  - the parts in section 2: Louis Hitchcock, louishitchcock@gmail.com.
 
-Granting a commercial licence to someone doesn't change the non-commercial
-licence offered to everyone else.
+The ESP RSSI firmware contains both, so it needs both permissions.
 
-3. CLEAN-ROOM STATEMENT
------------------------
-
-This firmware was written from scratch. It contains no source code from
-esp-sdr, C5VRX or double-ESP-resso, which are GPL projects, and was not based
-on their code. It is built on Espressif's Apache-2.0 headers and libraries,
-ESP-IDF documentation, public facts, a facts-only specification, and
-measurements made on real hardware. See docs/LICENSING.md and
-docs/PROVENANCE.md.
-
-4. THIRD-PARTY COMPONENTS
+5. THIRD-PARTY COMPONENTS
 -------------------------
 
-Firmware built from this project also contains other people's software under
-their own licences, mainly ESP-IDF and Espressif's PHY and RF libraries
-(Apache-2.0) and FreeRTOS (MIT). Those licences still apply to those parts, and giving
-someone a firmware binary carries obligations under them. See "Third-party
-components" in docs/LICENSING.md.
+These are not covered by the licence in section 3 and keep their own licences:
 
-5. NO WARRANTY
+  - firmware/ESP32C3_TX_Backpack_text.bin and
+    firmware/ESP8285_TX_Backpack_text.bin: a modified ExpressLRS Backpack
+    (https://github.com/ExpressLRS/Backpack), licensed under the GNU General
+    Public License v3.0 (https://www.gnu.org/licenses/gpl-3.0.html). The change
+    adds sending a text to the radio. The non-commercial restriction above does
+    not apply to these two files. Their modified source is not in this
+    repository; ask for it at https://github.com/ninja1708/LabTimeOSD/issues.
+
+  - The files in firmware/esp-rssi/ and firmware/esp-wifi/ also contain other
+    people's software, mainly ESP-IDF and Espressif's libraries (Apache-2.0),
+    FreeRTOS (MIT) and, in esp-wifi, the Arduino core for ESP32 (LGPL-2.1).
+
+6. NO WARRANTY
 --------------
 
 This work is provided as is, without warranty of any kind, express or implied.
-The author is not liable for any claim, damages or other liability arising from
-its use.
+The authors are not liable for any claim, damages or other liability arising
+from its use.
